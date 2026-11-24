@@ -21,6 +21,10 @@ switch($Action){
   if($Runner){
    if([IO.Path]::GetFileName($Runner) -cne 'ReviewedDeployment.exe'){throw 'Exact reviewed native runner identity required.'}
    $inputs=@($Runner,(Join-Path $PSScriptRoot 'ReviewedDeployment.cs'),$PSCommandPath)
+   $bytes=[IO.File]::ReadAllBytes($Runner)
+   if($bytes.Length -lt 64){throw 'Invalid native runner.'}
+   $pe=[BitConverter]::ToInt32($bytes,60)
+   if($pe -lt 64 -or $pe+94 -gt $bytes.Length -or [BitConverter]::ToUInt32($bytes,$pe) -ne 17744 -or [BitConverter]::ToUInt16($bytes,$pe+92) -ne 2){throw 'Native runner must use the Windows GUI subsystem, not a console.'}
   }else{
    $runner=Join-Path $PSScriptRoot 'external_runner.py'
    $inputs=@($Python,$runner,(Join-Path $PSScriptRoot 'desktop_package.py'),(Join-Path $PSScriptRoot 'desktop_windows.py'))
@@ -50,7 +54,9 @@ switch($Action){
  'Status'{
   $info=if($task){Get-ScheduledTaskInfo -TaskName $name}else{$null}
   $receipt=if([IO.File]::Exists($status)){Get-Content -LiteralPath $status -Raw|ConvertFrom-Json}else{$null}
-  @{task=$name;state=$(if($task){[string]$task.State}else{'absent'});lastResult=$info.LastTaskResult;receipt=$receipt}|ConvertTo-Json -Depth 6 -Compress
+  $effective=if($receipt){[string]$receipt.phase}else{'not-started'}
+  if(((-not $task) -or $task.State -ne 'Running') -and $effective -in @('waiting','running')){$effective='interrupted'}
+  @{task=$name;state=$(if($task){[string]$task.State}else{'absent'});effectivePhase=$effective;lastResult=$info.LastTaskResult;receipt=$receipt}|ConvertTo-Json -Depth 6 -Compress
  }
  'Cancel'{
   # Cooperative only: do not interrupt an in-flight replacement or call.

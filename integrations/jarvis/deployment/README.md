@@ -83,7 +83,7 @@ No source tests or scheduler fixture establish those installed behaviors.
 ## Native runner build and scheduling
 
 Compile reviewed `ReviewedDeployment.cs` using the existing Windows .NET
-Framework64 v4.0.30319 csc, `/target:exe /optimize+`, references
+Framework64 v4.0.30319 csc, `/target:winexe /optimize+`, references
 `System.Management.dll` and `System.Runtime.Serialization.dll`, with output
 `ReviewedDeployment.exe` in private session scratch. Review/scan and pin the
 actual produced EXE, source, task controller and every stage input; compilation
@@ -96,3 +96,17 @@ Its standard Windows executable name/arguments remain visible. Directly launchin
 protected Store runtime binaries is not supported: use each existing stage's
 provisioned launcher contract, without bypassing OS refusals. Tests use compiled
 harmless C# fixtures, not a protected Store interpreter.
+
+
+Use `build-runner.ps1 -OutputPath <private-scratch-directory>/ReviewedDeployment.exe`
+to produce the console-independent Windows GUI subsystem executable. The builder
+refuses overwriting a reviewed binary and verifies its PE subsystem. Register
+likewise rejects console runners. Closing or interrupting a launcher console
+must not terminate the separate coordinator. Native tests interrupt only their
+own isolated fixture console and verify the GUI runner remains alive before
+cooperative cancellation; no user console or app receives that event.
+
+Status reports an `effectivePhase` of `interrupted` when a receipt says waiting
+or running but the scheduled task is no longer running. The original receipt is
+preserved. Do not replay or delete a terminated job's lock/receipt: inspect its
+last stage and installed state, then explicitly review a new job when safe.

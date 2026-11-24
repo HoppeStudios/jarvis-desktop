@@ -1,3 +1,5 @@
+import ctypes
+import struct
 import hashlib
 import json
 import os
@@ -16,7 +18,7 @@ class NativeRunnerTests(unittest.TestCase):
         cls.build = tempfile.TemporaryDirectory(dir=os.environ.get('PI_SCRATCH_DIR'))
         cls.exe = Path(cls.build.name)/'ReviewedDeployment.exe'
         compiler = Path(os.environ['WINDIR'])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-        result = subprocess.run([str(compiler), '/nologo', '/target:exe', '/optimize+',
+        result = subprocess.run([str(compiler), '/nologo', '/target:winexe', '/optimize+',
                                  '/reference:System.Management.dll', '/reference:System.Runtime.Serialization.dll',
                                  '/out:'+str(cls.exe), str(Path(__file__).with_name('ReviewedDeployment.cs'))], capture_output=True)
         if result.returncode:
@@ -25,7 +27,19 @@ class NativeRunnerTests(unittest.TestCase):
         fixture.write_text('''using System; using System.IO; using System.Linq; using System.Management;
 using System.Collections.Generic; using System.Runtime.Serialization.Json;
 public static class Fixture {
+ [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GenerateConsoleCtrlEvent(uint kind,uint group);
+ [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool SetConsoleCtrlHandler(IntPtr handler,bool add);
  public static int Main(string[] args) {
+  if(args[0]=="interrupt-launcher") {
+   var start=new System.Diagnostics.ProcessStartInfo(args[1],"\\\""+args[2]+"\\\" "+args[3]){UseShellExecute=false};
+   using(var child=System.Diagnostics.Process.Start(start)) {
+    var deadline=DateTime.UtcNow.AddSeconds(5);
+    while(!File.Exists(Path.ChangeExtension(args[2],".status.json")) && DateTime.UtcNow<deadline) System.Threading.Thread.Sleep(20);
+    SetConsoleCtrlHandler(IntPtr.Zero,false);
+    if(!GenerateConsoleCtrlEvent(0,0)) return 31;
+    System.Threading.Thread.Sleep(2000); return 32;
+   }
+  }
   if(args[0]=="fail") return 9;
   uint parent; using(var row=new ManagementObject("Win32_Process.Handle='"+System.Diagnostics.Process.GetCurrentProcess().Id+"'")) parent=(uint)row["ParentProcessId"];
   var value=new Dictionary<string,object>{{"argv",args.Skip(1).ToArray()},{"parent",parent}};
@@ -69,6 +83,44 @@ public static class Fixture {
         value = json.loads(self.output.read_bytes()); self.assertEqual(value['argv'], args)
         self.assertEqual(value['parent'], child.pid)
         self.assertEqual(self.wait_phase('completed')['step'], 1)
+    def test_runner_has_gui_subsystem_not_a_console(self):
+        data = self.exe.read_bytes()
+        pe = struct.unpack_from('<I', data, 60)[0]
+        self.assertEqual(data[pe:pe+4], b'PE\x00\x00')
+        self.assertEqual(struct.unpack_from('<H', data, pe+92)[0], 2)
+    def test_runner_survives_its_own_launcher_console_interrupt(self):
+        self.job['steps'][0]['closed'] = True
+        self.path.write_text(json.dumps(self.job))
+        startup = subprocess.STARTUPINFO()
+        startup.dwFlags = subprocess.STARTF_USESHOWWINDOW
+        startup.wShowWindow = 0
+        launcher = subprocess.Popen([str(self.fixture), 'interrupt-launcher', str(self.exe),
+                                     str(self.path), self.hash(self.path)],
+                                    creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=startup)
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_bool, ctypes.c_uint32]
+        kernel.OpenProcess.restype = ctypes.c_void_p
+        kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        kernel.WaitForSingleObject.restype = ctypes.c_uint32
+        kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+        handle = None
+        try:
+            status = self.wait_phase('waiting')
+            handle = kernel.OpenProcess(0x00100000, False, status['pid'])
+            self.assertTrue(handle)
+            self.assertEqual(launcher.wait(10) & 0xffffffff, 0xc000013a)
+            self.assertEqual(kernel.WaitForSingleObject(handle, 0), 258)
+            self.assertFalse(self.output.exists())
+        finally:
+            self.cancel.touch()
+            if handle:
+                try:
+                    self.assertEqual(kernel.WaitForSingleObject(handle, 10000), 0)
+                finally:
+                    kernel.CloseHandle(handle)
+            launcher.wait(10)
+        self.wait_phase('cancelled')
+
     def test_changed_review_hash_never_executes(self):
         child = self.start('0'*64); self.assertEqual(child.wait(10), 3)
         self.assertFalse(self.output.exists())

@@ -82,3 +82,15 @@ another worktree's uncommitted changes. Preserve those worktrees. The implemente
 installer tests, real copied-EXE loader locks and scheduled-task fixtures are not
 physical audio, mobile reconnect, provider-call or installed Startup acceptance.
 Those results must be recorded separately after real deployment.
+
+
+### Console-independent coordinator
+
+Production runner builds use `/target:winexe`, not the console subsystem. The
+build helper and scheduler Register both validate the PE subsystem. A launcher
+console interruption must not stop the waiting GUI coordinator; a real isolated
+console-control fixture verifies this boundary. No application stop/kill API or
+weaker process guard is introduced. Scheduler Status reports interrupted when
+its task is no longer running despite an old waiting/running receipt, without
+rewriting that receipt. Recovery requires stage inspection and a new separately
+reviewed job, never blind replay of an interrupted mutation.

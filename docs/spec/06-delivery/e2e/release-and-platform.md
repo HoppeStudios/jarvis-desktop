@@ -1377,3 +1377,15 @@ Use synthetic Darwin x64/arm64 uname responses through production SSH bootstrap,
   generation/native owner/single Startup identity and preserved pairing/runtime,
   then exercise actual physical-phone Pi connection/reconnect/End. Do not report
   this installed/physical gate as passed from fixture tests.
+
+
+### E2E-JARVIS coordinator console interruption regression
+
+Compile the production runner as Windows GUI subsystem and confirm its PE header.
+Launch it from a new isolated, hidden fixture console, then send CTRL_C only to
+that fixture's console. The fixture launcher exits with STATUS_CONTROL_C_EXIT,
+while the GUI runner remains alive/waiting. Cooperative Cancel then settles it.
+No real Desktop, Host, bridge, user console or microphone is targeted. Scheduler
+Status must call a non-running task with an old waiting/running receipt
+interrupted, not claim continued waiting. A recovered task is a new reviewed job;
+old receipts remain intact and mutation stages are never replayed implicitly.
