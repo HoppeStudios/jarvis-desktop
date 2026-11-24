@@ -9,6 +9,8 @@ test("renderer and Main complete a Codex Live user path without invoking an Agen
   const originalAudioContextDescriptor = Object.getOwnPropertyDescriptor(globalThis, "AudioContext");
   const listeners = new Map();
   const sentDataChannelMessages = [];
+  const microphoneRequests = [];
+  let cableDevices = [{ kind: 'audioinput', label: 'CABLE Output (VB-Audio Virtual Cable)', deviceId: 'virtual-input' }];
   const tracks = [{ enabled: true, stopped: false, stop() { this.stopped = true; } }];
   const stream = { getAudioTracks: () => tracks, getTracks: () => tracks };
   const settings = {
@@ -68,7 +70,7 @@ test("renderer and Main complete a Codex Live user path without invoking an Agen
     location: { origin: "null" },
     addEventListener() {},
   } });
-  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { mediaDevices: { getUserMedia: async () => stream } } });
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { mediaDevices: { enumerateDevices: async () => cableDevices, getUserMedia: async (constraints) => { microphoneRequests.push(constraints); tracks[0].stopped=false; return stream; } } } });
   const originalPeer = globalThis.RTCPeerConnection;
   class FakeAudioContext {
     state = "running";
@@ -185,6 +187,19 @@ test("renderer and Main complete a Codex Live user path without invoking an Agen
     assert.equal(sentViews.at(-1).phase, "ended");
     assert.equal(controller.getSnapshot().transcripts.length, 1);
     assert.doesNotMatch(JSON.stringify(controller.getSnapshot()), /opaque-test-token/);
+    const input={kind:"virtual-cable",label:"CABLE Output (VB-Audio Virtual Cable)"};
+    await controller.start({input});
+    assert.equal(controller.getSnapshot().call.phase,"connected");
+    assert.deepEqual(microphoneRequests.at(-1).audio.deviceId,{exact:"virtual-input"});
+    assert.equal(settings.voice.deviceId,null);
+    await controller.end();
+    await controller.start();
+    assert.equal(microphoneRequests.at(-1).audio.deviceId,undefined,"local calls keep the configured physical input");
+    await controller.end();
+    const count=microphoneRequests.length;
+    cableDevices=[...cableDevices,{...cableDevices[0],deviceId:"second-cable"}];
+    await assert.rejects(controller.start({input}),error=>error.code==="LIVE_MICROPHONE_UNAVAILABLE");
+    assert.equal(microphoneRequests.length,count,"ambiguous input must not fall back to default");
   } finally {
     if (controller) await controller.end().catch(() => undefined);
   }

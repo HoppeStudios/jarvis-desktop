@@ -65,7 +65,7 @@ const openSettings = async () => {
   await navVoice();
   await waitFor(() => desktop.evaluate("!!document.querySelector('.live-voice-settings')"), 10_000, "Live Voice settings");
 };
-const backToChat = () => desktop.clickSelector('[data-nav="back-to-app"]');
+const backToChat = () => desktop.clickSelector('[data-nav="close-settings"]');
 const startCall = async () => {
   const previousCallId = (await status()).call?.callId;
   await desktop.clickSelector(".live-voice-control button");
@@ -112,9 +112,16 @@ try {
   const providerId = created.provider.id;
   await host.call("providers.update", { id: providerId, enabled: true });
   await host.stop();
-  const launch = () => launchLiveVoiceDesktop({
-    root, dataDir, profile, home, certificate: fixture.certificate, evidence,
-  });
+  const launch = async () => {
+    const launched = await launchLiveVoiceDesktop({
+      root, dataDir, profile, home, certificate: fixture.certificate, evidence,
+    });
+    // The launcher tour is shown on each isolated fixture startup.
+    await launched.clickText("Done");
+    await waitFor(() => launched.evaluate("![...document.querySelectorAll('button')].some(el => el.textContent.trim() === 'Done')"),
+      5_000, "launcher tour dismissed");
+    return launched;
+  };
   desktop = await launch();
   const initial = await settings();
   assert.equal(initial.developerMode, false);

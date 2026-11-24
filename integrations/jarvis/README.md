@@ -51,6 +51,12 @@ Desktop skills. The Codex-specific Jarvis skills remain with the Codex fork.
    is idempotent; a distinct toggle is on/off. The native Settings shortcut can be
    requested with `settings/openJarvis` without foreground takeover.
 
+The [native Windows owner source candidate](native/README.md) now includes Rust
+coordination, existing-tray controls and a fixture-tested external closed-process
+migration. It is not installed; reviewed packaged-build preparation and an explicit
+idle deployment remain outstanding. The installed legacy listener is
+not silently switched by enabling Jarvis.
+
 The [Pi wake listener](wake/README.md) has its own guarded installer and retains
 the existing Startup registration. Installing the desktop alone does not switch
 an existing Codex listener. The native GPT greeting has passed installed playback

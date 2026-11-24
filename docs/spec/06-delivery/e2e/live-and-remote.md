@@ -811,3 +811,117 @@ their separate platform acceptance.
 - Automation: `node scripts/e2e-composer-draft-status.mjs` plus desktop
   `composer-draft-status.test.mjs`. This verifies real Main/renderer/MCP delivery
   with fixture drafts, not a shutdown lease or installed-client acceptance.
+
+## E2E-JARVIS-phone-input
+
+- Authenticate and enroll using the separate licensed audio bridge, then send the
+  existing Android start frame. Its Pi adapter must request a fresh coordinator
+  and exact named cable input through authenticated loopback MCP.
+- Exercise start -> connected -> two-way synthetic PCM -> End -> reconnect.
+  A pending or connected local call is never adopted. Phone disconnect/timeout
+  names its own call/start request; a replacement local call remains untouched.
+- Renderer/Main tests cover exact cable selection, unchanged saved settings,
+  normal input on the next local call, and ambiguity refusal. Main/receiver tests
+  cover admission, contract validation and exact pending/completed cancellation.
+- The bridge's Python tests exercise actual pinned local TLS/WebSocket audio,
+  one-use enrollment, exclusive lease, revocation while silent, and authenticated
+  loopback MCP. Redirect/refusal/unknown ownership never trigger another backend.
+- Automated boundaries use synthetic devices/providers; installed endpoint labels,
+  Android hardware, Bluetooth, screen-off wake and human listening remain explicit
+  physical acceptance. Do not open a real call as a routine regression test.
+
+### E2E-JARVIS-native-invitation
+
+- Drive a fresh invitation through the real Rust Host process and existing Main
+  automation using controlled call/clock fixtures. Compare each state with the
+  original PowerShell fold, without running its recognizer or startup paths.
+- At the measured deadline, issue one correlated End. An early Main monotonic
+  deadline receipt retains the original greeting time. An old status poll cannot
+  cancel or retry it; a newer matching quiet poll can retry with a new request ID
+  and incremented intent. End occurs once with confirmed media release.
+- Reject speech/work/unknown evidence, pause, changed intent, duplicate attempts,
+  unmarked refusals and stale capabilities. Host restart never restores authority.
+- Automation: `native-jarvis-invitation.test.mjs` and Rust invitation tests.
+
+### E2E-JARVIS-native-phone-pairing
+
+- Use the existing tray's Jarvis settings action. Wait for the actual main renderer;
+  a newer tray selection or replaced window cancels navigation. Do not focus or
+  create a second application. Show the Windows phone section on the Live page.
+- Opening settings only reads status. Click Pair; reject concurrent duplicate
+  clicks. A lost receipt retries the same UUID/owner, never a new enrollment.
+  Show the one-use QR and read-only private link. Hide consumed/expired QR.
+- Revoke the exact listed device, including when its untrusted name contains
+  markup/control text. On unmount, late pairing replies cannot restore the QR.
+- Rust validates fixed private metadata, bearer header, IPv4 loopback, no proxy/
+  redirect, response bounds, PNG and exact request/owner receipts. A rotated owner
+  rejects the old mutation before network. No admin token reaches renderer/logs.
+- Cross-repository fixture: set `PI_JARVIS_PHONE_PYTHON` to the existing cached
+  Python executable and `PI_JARVIS_PHONE_REPO` to the phone source worktree; run
+  `cargo test -p host-core --locked rust_python_native_pairing_user_path -- --ignored`.
+  It uses `tests/native_admin_fixture.py`, temporary data/identity and actual local
+  HTTP/ACL. Pair/replay -> fixture enrollment -> status -> revoke -> shutdown and
+  owned metadata removal are real internal paths; physical audio/Pi are forbidden.
+- Component/IPC/navigation tests: `jarvis-phone-settings-user-path.test.mjs`,
+  `jarvis-phone-ipc.test.mjs`, `jarvis-settings-navigation.test.mjs`.
+- Installed bridge replacement, phone/Bluetooth/microphone/screen-off/listening,
+  current Startup identity and paused-state migration require separate acceptance.
+
+## E2E-LIVE-NATIVE-OWNER — Windows native ownership and exact invitation lifecycle
+
+- Preconditions: task Host binary; isolated data/LocalAppData; explicit device-free
+  speech adapter fixture; real Main driver and Live automation; synthetic queue,
+  renderer media and greeting evidence. No provider/device/installed state.
+- Steps: verify missing marker is inert; import paused intent; Resume; toggle on
+  then Pause while startup awaits; verify exact request cancellation and no late
+  revival. Restart Host with the same database and reject its former owner token.
+  Refuse a foreign active call and a marker bound to another data profile.
+- Invitation path: observe unlocked/recent activity and only the adapter capture;
+  provide a due canonical-queue fixture; verify one fresh start/cooldown; confirm
+  measured synthetic greeting; advance Main's controlled monotonic clock; verify
+  one exact automatic End, confirmed fixture release and conditional cleanup.
+- Tray path: read paused/listening/unavailable state; explicit Resume/Pause/End;
+  disabled actions at quit; route failures without stealing focus or bypassing
+  Main/Rust controls.
+- Protocol: actual child EOF/parent death/mutex lifetime, duplicate/unknown/malformed
+  commands, UTF-8/frame/queue limits, confidence/negation and PID-array shape.
+- Automation: native-jarvis-owner.test.mjs, native-jarvis-tray.test.mjs,
+  jarvis-speech-adapter.test.mjs; Rust jarvis::native_owner/native_runtime;
+  existing native-jarvis-invitation.test.mjs and Live deadline suites.
+- Acceptance: no foreign/adopted call control, no restored cleanup authority,
+  no duplicate listener or fabricated Inbox answer. Fixtures do not prove
+  physical recognition/audio, Bluetooth, phone or human-listening acceptance.
+- Remaining: idle installer/registration migration and installed/physical gates.
+
+### E2E-LIVE-NATIVE-MIGRATION — external source candidate
+
+Run apps/desktop/test/native-jarvis-migration.test.mjs against the exact source
+candidate. Real scratch filesystem staging, hashes, paused/listening import,
+profile/queue sentinel preservation, unchanged Startup identity, marker/receipt,
+interrupted staging, pre-marker and partial retirement must pass. OS process,
+registration, Defender, launch and status boundaries use explicit fixtures only.
+
+Active Desktop/Host/legacy workers, unknown metadata, duplicate registrations,
+changed binary/source/local settings, reparse points, unowned staging files,
+foreign adapter parents/scripts and owner-generation rotation must defer. A failed
+scan must not stage; failed health must not retire. Complete confirms the exact
+previous migration without restarting Desktop. Test the maintained legacy entry
+points refuse native ownership and that Inspect cannot write an activation marker.
+The actual Host/Main/managed-child suite and the regression preserving Host runtime
+errors in nativeWake remain required. These cases do not authorize or prove real
+installation/registration changes, a Defender scan or physical-device acceptance.
+
+### E2E-LIVE-PHONE-MIGRATION — separate transport source
+
+In the separate phone repository run tests/test_offline_migration.py plus its
+existing PC suites. Exercise actual scratch Inspect/reviewed plan/Apply/later
+explicit start/Complete with untouched runtime, TLS/device/config sentinels and
+enabled/disabled/absent Startup evidence. Only external OS/HTTP boundaries are
+synthetic. No stage may start/stop a worker. Legacy JarvisWake and native adapter
+processes, unknown/active owners, changed source/runtime/registration, reparse or
+hardlinked paths, partial bytes and stale process/admin generation must defer.
+Verify startup blocks during staging, payload/bytecode attestation, authenticated
+status/listener health before GUI retirement, exact interrupted resume and retained
+inert compatibility wrapper. Run the actual Rust/Python admin interop separately.
+These are not real installation, registration, private-identity or phone/audio
+acceptance. The transport remains separately licensed, not imported into Pi.

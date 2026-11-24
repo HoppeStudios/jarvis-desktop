@@ -5,6 +5,7 @@ import type { IpcRegistrar } from "./types";
 import type { LiveCallService } from "../live-voice/call-service";
 import type { AppSettings } from "@pi-desktop/shared";
 import { currentSystemProxyRelayUrl } from "../network-proxy";
+import { nativeJarvis } from "../jarvis/native-service";
 import { validateGeneralSettingsPatch } from "../general-settings";
 
 export type SettingsIpcDependencies = {
@@ -78,6 +79,7 @@ export function registerSettingsIpc({
     const prospectiveSettings = validatedSettings && typeof validatedSettings === "object" && !Array.isArray(validatedSettings)
       ? { ...currentSettings, ...(validatedSettings as Partial<AppSettings>) }
       : currentSettings;
+    if ("jarvisEnabled" in validatedSettings && prospectiveSettings.jarvisEnabled !== true) await nativeJarvis.disable();
     const releaseSettingsWrite = liveCallService?.beginSettingsWrite(prospectiveSettings);
     let result: AppSettings;
     try {

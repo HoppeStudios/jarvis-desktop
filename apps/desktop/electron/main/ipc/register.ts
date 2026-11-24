@@ -41,6 +41,8 @@ import { registerComposerIpc } from "./composer-ipc";
 import { registerSpeechIpc } from "./speech-ipc";
 import { registerVoiceIpc } from "./voice-ipc";
 import { registerLiveVoiceIpc } from "./live-voice-ipc";
+import { installNativeJarvis, nativeJarvis } from "../jarvis/native-service";
+import { registerJarvisPhoneIpc } from "./jarvis-phone-ipc";
 import type { LiveCallService } from "../live-voice/call-service";
 import { createJarvisCoordinator } from "../jarvis/coordinator";
 import { JarvisCoordinatorCleanup, RendererCleanupProbe, createCleanupDocumentWatcher } from "../jarvis/coordinator-cleanup";
@@ -551,6 +553,7 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
     openPluginMarket,
   });
   registerSpeechIpc({ registrar, speech });
+  registerJarvisPhoneIpc({ registrar, getHost });
 
   if (voiceService) {
     registerVoiceIpc({ registrar, voiceService });
@@ -583,9 +586,10 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
       forget: id => { forgetTranscriptRewriteHistory(id); sessionProjects.delete(id); },
       warn: () => logger.app("jarvis", "warn", "coordinator cleanup deferred"),
     });
-    registerLiveVoiceIpc({ registrar, service: liveCallService, getMainWindow, widget: liveVoiceWidget,
+    const automation = registerLiveVoiceIpc({ registrar, service: liveCallService, getMainWindow, widget: liveVoiceWidget,
       automationEnabled: async () => (await getHost()?.call<{ jarvisEnabled?: boolean }>("settings.get"))?.jarvisEnabled === true,
       captureStatus: dependencies.jarvisCaptureStatus,
+      nativeStatus: () => nativeJarvis.current()?.snapshot() ?? null,
       cleanupProbe, coordinatorCleanup,
       composerDraftStatus: async () => {
         refreshDraftOwner();
@@ -597,6 +601,8 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
         settings: async () => { const host = getHost(); if (!host) throw new Error("host unavailable"); return host.call("settings.get"); },
         invoke: invokeRegistered, createChannel: IPC.invoke.sessionCreate, configureChannel: IPC.invoke.sessionConfigure }),
     });
+    installNativeJarvis({ getHost, automation,
+      failure: () => logger.app("jarvis", "warn", "Native wake control unavailable; no fallback owner started") });
   }
 
   registerRemoteHostIpc({ registrar });

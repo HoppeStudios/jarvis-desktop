@@ -223,3 +223,136 @@ compatible model, account and endpoint. Real-account calls, microphone
 permission prompts and hardware playback must be reported separately from
 automated fixture results; they may incur provider usage and require explicit
 user authorization.
+
+## Authenticated phone input routing
+
+An authenticated local `voice/control` caller may add `input: {kind:
+"virtual-cable", label: "CABLE Output (...)"}` only to `action: "start"` with
+`freshCoordinator: true`. Starts remain subject to Jarvis opt-in, exclusive
+media ownership and the selected account/voice. Toggle/wake/adoption and End
+cannot change input. Unknown fields, physical/default inputs and oversized
+labels are refused.
+
+Main passes this call-scoped route to the trusted media renderer. The renderer
+requires exactly one enumerated audio-input endpoint with the exact cable label,
+excluding default/communications aliases, and requests its exact device ID.
+Missing/ambiguous/permission-hidden endpoints fail explicitly; no physical-mic
+probe or default-device fallback occurs. Cancellation during enumeration cannot
+acquire media. The global Windows devices and saved `voice.deviceId` are never
+changed, so later local calls retain their configured input.
+
+`expectedRequestId` on End is mutually exclusive with `expectedCallId` and
+cleanup. It can cancel only that exact still-pending start or end the live call
+whose successful completion was correlated to that request in Main. Unknown,
+expired, failed or superseded requests cannot terminate another call. This lets
+an authenticated companion release its own startup after a lost response without
+sending a global End. The existing media-release and coordinator-cleanup rules
+remain unchanged. An older desktop refuses these additive fields; the companion
+must report that incompatibility rather than retry through Mini or global input.
+
+## Native invitation and phone settings
+
+The Windows Pi tray exposes **Jarvis settings and phone pairing**, using the same
+trusted-frame navigation as `settings/openJarvis`. It waits for the current main
+renderer, discards superseded/window-replaced navigation and uses `showInactive`.
+The native Jarvis/Live page includes phone status, explicit Pair, one-use private
+QR/link, Refresh and per-device Revoke. Merely opening the page never pairs a
+phone, starts a call or acquires a microphone. Link/PNG are transient component
+memory, not AppSettings, transcript, clipboard or logs. Expiry, observed use,
+owner replacement, uncertain status and unmount hide them. Lost replies retry
+one exact request ID against the same transport instance only.
+
+Private main-renderer IPC maps the three commands to Rust `jarvis.phone.control`.
+Rust reads only the fixed installed `JarvisPhoneBridge/admin-control.json` path
+under LocalAppData. Only version 1 authenticated IPv4 loopback `/v1` is accepted;
+proxies, redirects, arbitrary metadata paths and bearer-in-URL are not supported.
+The admin bearer never enters the renderer. Status adds an opaque token digest
+`ownerId`; pair/revoke require `expectedOwnerId`, checked before HTTP. A bridge
+restart rotates the bearer and refuses old mutations rather than reminting an
+ambiguous pairing. Responses are bounded and schema-checked. Device control/bidi
+characters are neutralized while retaining exact IDs for revocation. PNG input
+is bounded, signature/dimension checked, never an arbitrary image URL.
+
+The AGPL bridge retains enrollment tokens, hashed device DB, one-use 120-second
+pairing and pinned TLS identity. Its separate authenticated headless admin listener
+belongs to its existing process and exposes no audio-start, arbitrary file, shell,
+power, screen or input control. Pi imports no AGPL implementation. See
+[the coordination decision](../../adr/jarvis-native-coordination-and-phone.md).
+
+Rust also owns a private process-local `jarvis.invitation.transition` state machine.
+It preserves the original measured greeting and 400 ms echo gate, ordered intents,
+one in-flight End, exact call/session correlation and explicit deadline-pending
+receipt. Only a matching poll begun after that receipt can authorize a retry.
+Speech, work, unknown call state, pause, newer intent or Host restart loses that
+authority. Neither this RPC nor these fixture tests alone replaces the Windows
+recognizer. The old and native invitation owners must not be enabled together.
+Existing Startup registrations/paused state remain unchanged until the complete
+idle replacement is verified. Source implementation is not installed acceptance.
+
+Before publishing even a successful pairing receipt, the mounted settings re-read live transport status and verify its instance, exact request and still-current enrollment expiry. A consumed, superseded or owner-rotated receipt cannot flash a stale QR while awaiting the next background poll.
+
+### Native Windows coordination owner (source candidate)
+
+Windows Main installs one process-owned NativeJarvisDriver through the existing
+Live IPC wiring. Rust owns wake intent, paused state, lifecycle and invitation
+policy behind private jarvis.native.control stdio RPC. It is not in public
+renderer/plugin/external-MCP dispatch. The existing tray consumes the read-only
+status and routes explicit Pause, Resume and scoped End. voice/status includes
+nativeWake for read-only health checks.
+
+Activation requires both Jarvis opt-in and a version-1 fixed-installation marker
+bound to the canonical Host executable and data profile. Its absent/uncertain
+state never starts a child. Migration reads existing settings/paused intent and
+cooldown once; subsequent state uses the existing Host SQLite extension key
+jarvis.native.state.v1. Missing pause evidence fails closed. Fractional legacy
+intervals and known defaults remain compatible. No call or cleanup authority is
+restored after restart, and no second queue/database is introduced.
+
+Rust owns one bounded System.Speech child with the legacy ownership mutex. It
+sends start only after verified ready/PID and kills/reaps the child on pause,
+fault and shutdown. EOF/parent death also disposes recognition. The child has no
+tray, voice-control client, queue, TTS or invitation scheduler. Recognition IDs
+use audio coordinates, not recognized text. Duplicate IDs, rapid repeated toggles,
+unknown capture, buffer limits and lost processes have explicit conservative
+handling. An unknown CoreAudio observation defers invitations, not an invented
+empty capture list. Repeated Resume does not restart a healthy child.
+
+Main pumps control at one-second intervals and polls the canonical pinned Inbox
+CLI at the saved interval. Only tick and cooldown are used; no review_session,
+answer or acknowledgment is fabricated. Native starts refuse a foreign active
+call. Off/pause name the exact owned start request even after a lost reply; new
+chat waits for its confirmed release before a new fresh coordinator. Polls older
+than the latest intent/receipt cannot reconcile desired state. Receipt comparison
+preserves JavaScript's numeric timeout roundtrip without relaxing exact identity,
+sequence, flags or key-set matching.
+
+Automatic scheduling requires fresh positive presence/capture evidence, a due
+canonical queue, the maximum shared/local cooldown and verified idle media state.
+The capability-bound invitation fold, measured greeting, echo gate, sticky speech/
+work, exact cleanup request and Main's independent monotonic deadline remain
+unchanged. The current source candidate is not an installed replacement: the old
+listener/Startup remains unchanged until the idle external migration is complete.
+
+### External Windows native-owner migration
+
+The source installer uses Inspect/Apply/Complete with a bounded machine-local
+reviewed hash plan under private session scratch. Its fixed existing JarvisWake
+root, pinned stable runtimes, imported pause/intent/cooldown, full settings, Inbox,
+MCP/import and Host data-profile identity are preserved. It neither installs a new
+Python environment nor replaces a running Desktop binary. There is no app idle
+lease: Apply requires known absent Desktop/Host/legacy/phone workers before each
+replacement, never kills them, and refuses changed source, files, registrations,
+reparse points or unknown evidence. A voice-idle/draft-status read is not authority.
+
+The same Jarvis Wake Startup identity targets a Desktop-only launcher; legacy wake
+and control mutations are refused, not started as fallback. The fixed activation
+marker is published only after verified staged hashes. Replacement confirmation
+uses authenticated read-only voice/status, exact Desktop/Host/parent/creation
+identity, the native owner and preserved pause/listening/error evidence. Runtime
+errors are not dropped by Main. The generation must stay stable through retirement
+of only the hash-reviewed obsolete invitation and settings-form payload. Missing
+health leaves an explicit unverified receipt, no retirement, no automatic restart
+or rollback. Known exact staging/pre-marker/retirement interruptions are resumable;
+unowned temporaries or edits defer. Installation and physical speech/phone/audio
+acceptance remain separate from source fixtures. See
+[instructions](../../../integrations/jarvis/native/migration.md).

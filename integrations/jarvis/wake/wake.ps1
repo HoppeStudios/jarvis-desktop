@@ -2,6 +2,7 @@ param([switch]$StartPaused,[switch]$Check,[string]$TestWav,[int]$TestDuration=0,
 $ErrorActionPreference='Stop'
 if($PSVersionTable.PSEdition -ne 'Core' -or $PSVersionTable.PSVersion.Major -lt 7){throw 'Jarvis requires PowerShell 7.'}
 $appRoot=if($RootPath){[IO.Path]::GetFullPath($RootPath)}else{$PSScriptRoot}
+if((Test-Path -LiteralPath (Join-Path $appRoot 'native-owner.json')) -or (Test-Path -LiteralPath (Join-Path $appRoot 'native-migration.json'))){throw 'Native migration owns this installation. Legacy startup/install is refused; no fallback is permitted.'}
 $sourceRoot=if(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'desktop_control.py')){$PSScriptRoot}else{Join-Path $appRoot 'Pi\wake'}
 . (Join-Path $sourceRoot 'configuration.ps1')
 . (Join-Path $sourceRoot 'commands.ps1')

@@ -233,3 +233,42 @@ test("ensure-on preserves an existing manual call and explicit new-chat waits fo
  assert.equal(state.ended[0].request.callId,old);state.call=connected();await manager.complete(owner,{requestId,callId:state.call.callId});
  assert.equal((await started).state,"connected");
 });
+
+test("phone input override travels from authenticated admission to only its renderer start",async()=>{
+ const input={kind:"virtual-cable",label:"CABLE Output (VB-Audio Virtual Cable)"};
+ const h=harness({createCoordinator:async()=>"phone-coordinator"});
+ const request={requestId:randomUUID(),action:"start",freshCoordinator:true,initialMuted:false,input};
+ const pending=h.manager.control(request);await waitFor(()=>h.state.sent.length===1);
+ assert.deepEqual(h.state.sent[0].request.input,input);
+ let call=null,options;const receiver=new LiveAutomationReceiver({refreshStatus:async()=>{},getSnapshot:()=>({starting:false,stopping:false,call}),
+  start:async value=>{options=value;call=connected();h.state.call=call;},toggleMute:async()=>{call.muted=false;}},r=>h.manager.complete(owner,r));
+ await receiver.receive(h.state.sent[0].request);assert.equal((await pending).state,"connected");
+ assert.deepEqual(options.input,input);
+ await h.manager.control({requestId:randomUUID(),action:"end",expectedCallId:call.callId});
+ const local=h.manager.control({requestId:randomUUID(),action:"start"});await waitFor(()=>h.state.sent.length===2);
+ assert.equal(h.state.sent[1].request.input,undefined);
+ h.state.call=connected();await h.manager.complete(owner,{requestId:h.state.sent[1].request.requestId,callId:h.state.call.callId});await local;
+});
+
+test("virtual input accepts only a bounded cable label on a fresh start, never end/toggle/adoption",()=>{
+ const valid={requestId:randomUUID(),action:"start",freshCoordinator:true,input:{kind:"virtual-cable",label:"CABLE Output (VB-Audio Virtual Cable)"}};
+ assert.deepEqual(parseAutomationControl(valid),valid);
+ for(const patch of [{action:"end"},{action:"toggle"},{action:"wake"},{freshCoordinator:false},
+  {input:{kind:"physical",label:valid.input.label}},{input:{kind:"virtual-cable",label:"default"}},
+  {input:{...valid.input,deviceId:"injected"}},{input:{kind:"virtual-cable",label:"x".repeat(300)}}]) {
+  assert.throws(()=>parseAutomationControl({...valid,...patch}));
+ }
+});
+
+test("lost phone start receipt cancels only its exact pending or connected start",async()=>{
+ for(const complete of [false,true]) {
+  const h=harness();const requestId=randomUUID();const start=h.manager.control({requestId,action:"start"});
+  await waitFor(()=>h.state.sent.length===1);
+  if(complete){h.state.call=connected();await h.manager.complete(owner,{requestId,callId:h.state.call.callId});await start;}
+  const end=await h.manager.control({requestId:randomUUID(),action:"end",expectedRequestId:requestId});
+  assert.equal(end.state,complete ? "ended" : "cancelled");await start;
+  h.state.call=connected();const count=h.state.ended.length;
+  await assert.rejects(h.manager.control({requestId:randomUUID(),action:"end",expectedRequestId:requestId}),{errorCode:"LIVE_STALE_CALL"});
+  assert.equal(h.state.ended.length,count);
+ }
+});

@@ -1,4 +1,5 @@
 import type { LiveAutomationControl, LiveAutomationRequest, LiveAutomationResponse, LiveAutomationResult, LiveStatus } from "@pi-desktop/shared";
+import { isLiveVirtualInput } from "@pi-desktop/shared";
 import type { LiveOwner } from "./call-service-internals";
 import { ownerKey } from "./call-service-internals";
 
@@ -16,13 +17,15 @@ function validGreetingEvidence(raw: unknown): boolean {
 export function parseAutomationControl(raw: unknown): LiveAutomationControl {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw fail("INVALID_PARAMS");
   const v = raw as Record<string, unknown>;
-  if (Object.keys(v).some(k => !["requestId", "action", "workSessionId", "freshCoordinator", "initialMuted", "presenceGreeting", "expectedCallId", "intentId", "intentSequence", "cleanupUnanswered", "presenceTimeoutSeconds"].includes(k)) ||
+  if (Object.keys(v).some(k => !["requestId", "action", "workSessionId", "freshCoordinator", "initialMuted", "presenceGreeting", "expectedCallId", "intentId", "intentSequence", "cleanupUnanswered", "presenceTimeoutSeconds", "input", "expectedRequestId"].includes(k)) ||
     !uuid(v.requestId) || !["start", "toggle", "wake", "new-chat", "end"].includes(String(v.action)) ||
     ((v.intentId !== undefined || v.intentSequence !== undefined) && (!uuid(v.intentId) || !Number.isSafeInteger(v.intentSequence) || Number(v.intentSequence) < 1)) ||
     (v.workSessionId !== undefined && (typeof v.workSessionId !== "string" || !v.workSessionId.trim() || v.workSessionId.length > 256)) ||
+    (v.input !== undefined && (!isLiveVirtualInput(v.input) || v.action !== "start" || v.freshCoordinator !== true)) ||
     (v.initialMuted !== undefined && typeof v.initialMuted !== "boolean") ||
     (v.presenceGreeting !== undefined && typeof v.presenceGreeting !== "boolean") ||
     (v.presenceTimeoutSeconds !== undefined && (typeof v.presenceTimeoutSeconds !== "number" || !Number.isFinite(v.presenceTimeoutSeconds) || v.presenceTimeoutSeconds < 5 || v.presenceTimeoutSeconds > 60 || v.presenceGreeting !== true || v.freshCoordinator !== true)) ||
+    (v.expectedRequestId !== undefined && (!uuid(v.expectedRequestId) || v.action !== "end" || v.expectedCallId !== undefined || v.cleanupUnanswered !== undefined)) ||
     (v.expectedCallId !== undefined && !uuid(v.expectedCallId)) ||
     (v.cleanupUnanswered !== undefined && (v.cleanupUnanswered !== true || v.action !== "end" || !uuid(v.expectedCallId))) ||
     (v.freshCoordinator !== undefined && typeof v.freshCoordinator !== "boolean") ||
@@ -56,7 +59,7 @@ export class LiveVoiceAutomation {
   private pending: Pending | null = null;
   private invitation: { callId: string; sessionId: string; owner: LiveOwner; expiresAt: number } | null = null;
   private decisions: Promise<unknown> = Promise.resolve();
-  private readonly requests = new Map<string, { fingerprint: string; promise: Promise<LiveAutomationResult> }>();
+  private readonly requests = new Map<string, { fingerprint: string; promise: Promise<LiveAutomationResult>; callId?: string }>();
   private readonly intents = new Map<string, number>();
   private readonly deps: AutomationDependencies;
   constructor(deps: AutomationDependencies) { this.deps = deps; }
@@ -95,6 +98,17 @@ export class LiveVoiceAutomation {
   private async admit(request: LiveAutomationControl): Promise<{ completion: Promise<LiveAutomationResult> }> {
     await this.pruneOwner();
     let status = await this.deps.status();
+    if (request.expectedRequestId) {
+      const pending = this.pending;
+      if (pending?.request.requestId === request.expectedRequestId) {
+        await this.cancelPending(pending);
+        return { completion: Promise.resolve({ requestId: request.requestId, state: "cancelled" }) };
+      }
+      const startedCall = this.requests.get(request.expectedRequestId)?.callId;
+      if (!startedCall || startedCall !== status.call?.callId) throw fail("LIVE_STALE_CALL");
+      // Bind the usual End path to the same immutable identity across its awaits.
+      request = { ...request, expectedCallId: startedCall };
+    }
     if (request.expectedCallId && status.call?.callId !== request.expectedCallId) throw fail("LIVE_STALE_CALL");
     if (request.action === "end" || request.action === "toggle" && (this.pending || live(status.call))) {
       const invitation = this.invitation;
@@ -145,7 +159,7 @@ export class LiveVoiceAutomation {
       }, this.deps.timeoutMs ?? 60_000);
       this.pending = { request, owner, resolve, reject, timer, coordinatorSessionId };
       try {
-        this.deps.send(owner, { requestId: request.requestId, action: "start", workSessionId: coordinatorSessionId ?? request.workSessionId, initialMuted: request.initialMuted !== false, presenceGreeting: request.presenceGreeting === true });
+        this.deps.send(owner, { requestId: request.requestId, action: "start", workSessionId: coordinatorSessionId ?? request.workSessionId, initialMuted: request.initialMuted !== false, presenceGreeting: request.presenceGreeting === true, ...(request.input ? { input: request.input } : {}) });
       } catch {
         clearTimeout(timer); this.pending = null; reject(fail("LIVE_INVALID_OWNER"));
       }
@@ -249,6 +263,8 @@ export class LiveVoiceAutomation {
       const call = status.call;
       if (!call || call.callId !== response.callId || call.phase !== "connected") pending.reject(fail("LIVE_STALE_CALL"));
       else {
+        const tracked = this.requests.get(response.requestId);
+        if (tracked) tracked.callId = call.callId;
         const evidence = response.greetingEvidence;
         if (pending.coordinatorSessionId && pending.request.presenceGreeting && response.greetingPlayed &&
             evidence && evidenceFlags.filter(key => key !== "playbackActive").every(key => evidence[key as keyof typeof evidence] === true) &&
