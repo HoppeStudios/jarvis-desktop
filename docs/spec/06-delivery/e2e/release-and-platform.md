@@ -1349,3 +1349,31 @@
 ## E2E-ISSUE-1707
 
 Use synthetic Darwin x64/arm64 uname responses through production SSH bootstrap, serialize its code/details as IPC does, and resolve the renderer error. The platform explanation appears, no checksum or upload occurs. Linux and other bootstrap failures keep existing messages. Coverage: remote-host-ssh-bootstrap.test.mjs and remote-host-errors.test.mjs.
+
+
+## E2E-JARVIS-reviewed-external-deployment
+
+- **Spec**: `../reviewed-desktop-deployment.md`.
+- **Preconditions**: Reviewed independent manifests, the existing provisioned
+  runtimes, current-user Windows Scheduler, and isolated scratch fixture files.
+- **Steps**: Exercise active/unknown refusal, closed replacement, changed hashes,
+  exact-plan interruption/resume, fresh main/Host/endpoint/nativeWake health,
+  duplicate/replay refusal, expiration, argument preservation and cooperative
+  cancellation. Schedule a harmless waiting native runner, verify it is owned by
+  the scheduler rather than Desktop, cancel it, then unregister only after exit.
+- **Expected**: No existing agent/call is interrupted. Unknown state never
+  authorizes replacement. Normal installed EXE launch is denied during mutation.
+  Only recognized exact-plan partial bytes recover; unrelated/private files are
+  preserved. Failed stages stop subsequent steps. No elevation, force-kill,
+  trigger or periodic maintenance schedule is introduced. Scheduler completion
+  and same version labels alone never establish deployment acceptance.
+- **Automation**: From `integrations/jarvis/deployment`, run provisioned Python
+  `-W error::ResourceWarning -m unittest test_desktop_package test_external_runner
+  test_desktop_health test_native_runner -v`. Real Windows copied-EXE loader locks
+  and compiled fixture process argument/parent checks execute; health responses
+  are synthetic. Native scheduler smoke uses real current-user tasks.
+- **Manual/installed gate**: After a genuinely closed window, independently review
+  phone inventory before Apply, confirm installed package hashes/new process
+  generation/native owner/single Startup identity and preserved pairing/runtime,
+  then exercise actual physical-phone Pi connection/reconnect/End. Do not report
+  this installed/physical gate as passed from fixture tests.
