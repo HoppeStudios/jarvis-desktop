@@ -1389,3 +1389,14 @@ No real Desktop, Host, bridge, user console or microphone is targeted. Scheduler
 Status must call a non-running task with an old waiting/running receipt
 interrupted, not claim continued waiting. A recovered task is a new reviewed job;
 old receipts remain intact and mutation stages are never replayed implicitly.
+
+
+### E2E-JARVIS scheduler interpreter wiring regression
+
+Run `test_task_controller` against the actual PowerShell script with scheduler
+operations mocked. The Python branch must name the pinned interpreter as Execute
+and pass the script/--job/--reviewed-sha256 as arguments; it must never launch a
+`.py` association or Open With. Native GUI argv and stale interrupted status must
+remain correct. A separate harmless real scheduler fixture validates pythonw
+runtime/profile inheritance before preparing a deployment job. No production
+application, microphone or unrelated observer is stopped by these fixtures.

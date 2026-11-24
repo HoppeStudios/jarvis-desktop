@@ -64,7 +64,7 @@ that contract. The bridge's strict Inspect/Apply/Complete contracts remain intac
 From this directory with the provisioned Python:
 
 ```text
-python -W error::ResourceWarning -m unittest test_desktop_package test_external_runner test_desktop_health test_native_runner -v
+python -W error::ResourceWarning -m unittest test_desktop_package test_external_runner test_desktop_health test_native_runner test_task_controller -v
 ```
 
 Tests cover active/unknown refusal, preimages/pins, interruptions/exact recovery,
@@ -110,3 +110,12 @@ Status reports an `effectivePhase` of `interrupted` when a receipt says waiting
 or running but the scheduled task is no longer running. The original receipt is
 preserved. Do not replay or delete a terminated job's lock/receipt: inspect its
 last stage and installed state, then explicitly review a new job when safe.
+
+
+The Python branch schedules the explicitly pinned interpreter (`pythonw.exe` is
+supported for console-independent package-only coordination), never the `.py`
+file association. Its script-path variable must stay distinct from `-Runner`
+because PowerShell variable names are case-insensitive. Controller tests run the
+actual script in isolated PowerShell with scheduler mutations mocked and assert
+both executable/argv branches plus interrupted-status semantics. Neither branch
+relaxes the selected stage's own process/data guards.

@@ -26,8 +26,8 @@ switch($Action){
    $pe=[BitConverter]::ToInt32($bytes,60)
    if($pe -lt 64 -or $pe+94 -gt $bytes.Length -or [BitConverter]::ToUInt32($bytes,$pe) -ne 17744 -or [BitConverter]::ToUInt16($bytes,$pe+92) -ne 2){throw 'Native runner must use the Windows GUI subsystem, not a console.'}
   }else{
-   $runner=Join-Path $PSScriptRoot 'external_runner.py'
-   $inputs=@($Python,$runner,(Join-Path $PSScriptRoot 'desktop_package.py'),(Join-Path $PSScriptRoot 'desktop_windows.py'))
+   $pythonRunnerScript=Join-Path $PSScriptRoot 'external_runner.py'
+   $inputs=@($Python,$pythonRunnerScript,(Join-Path $PSScriptRoot 'desktop_package.py'),(Join-Path $PSScriptRoot 'desktop_windows.py'))
   }
   foreach($path in $inputs){
    if(-not $path -or -not [IO.Path]::IsPathRooted($path) -or $path.Contains('"') -or -not [IO.File]::Exists($path)){throw 'Exact absolute runtime inputs required.'}
@@ -39,7 +39,7 @@ switch($Action){
    $arguments='"'+$Job+'" '+$ReviewedSha256
    $exec=New-ScheduledTaskAction -Execute $Runner -Argument $arguments -WorkingDirectory $PSScriptRoot
   }else{
-   $arguments='"'+$runner+'" --job "'+$Job+'" --reviewed-sha256 '+$ReviewedSha256
+   $arguments='"'+$pythonRunnerScript+'" --job "'+$Job+'" --reviewed-sha256 '+$ReviewedSha256
    $exec=New-ScheduledTaskAction -Execute $Python -Argument $arguments -WorkingDirectory $PSScriptRoot
   }
   $user=[Security.Principal.WindowsIdentity]::GetCurrent().Name
