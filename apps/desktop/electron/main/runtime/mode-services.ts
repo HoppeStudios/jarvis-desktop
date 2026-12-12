@@ -16,6 +16,11 @@ export function createModeServices(deps: {
   getSidecar: () => { call<T = unknown>(method: string, params?: unknown): Promise<T> } | null;
   sendToRenderer: (channel: string, payload: unknown) => void;
   logger: { app: (...args: any[]) => void };
+  /**
+   * The goal bar's "never pause this goal" flag, so a Stop leaves a goal the
+   * user asked to keep running active for the tick to continue.
+   */
+  goalKeepAlive?: (sessionId: string) => boolean;
   isQuitting: () => boolean;
 }): ModeServices {
   const catalog = createModeCatalogService({
@@ -42,6 +47,7 @@ export function createModeServices(deps: {
       await sidecar.call("agent.modeTurnNotice", { sessionId, turnId, ...notice });
     },
     logger: deps.logger,
+    goalKeepAlive: deps.goalKeepAlive,
     isQuitting: deps.isQuitting,
   });
   return { catalog, runs };

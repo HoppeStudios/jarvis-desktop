@@ -248,3 +248,39 @@ test("an unavailable Host or a failing pause only logs a warning", async () => {
   assert.equal(warnings.length, 1);
   assert.equal(warnings[0].level, "warn");
 });
+
+test("a stop leaves a keep-alive goal active and explains itself", async () => {
+  const hostStub = host({
+    "modes.get": { run: null },
+    "goals.get": { goal: goal() },
+    "goals.setStatus": { goal: goal({ status: "paused", revision: 4 }) },
+  });
+  const logged = [];
+  const kept = await pauseGoalAfterStop(
+    { ...deps(hostStub, logged), keepAlive: (sessionId) => sessionId === "s1" },
+    { sessionId: "s1", run: stoppedRun },
+  );
+
+  assert.equal(kept.status, "active", "Stop ends the run, not the goal");
+  assert.deepEqual(
+    hostStub.calls.filter((call) => call.method === "goals.setStatus"),
+    [],
+    "nothing pauses a goal the user asked to keep running",
+  );
+  assert.equal(logged.length, 1);
+  assert.equal(logged[0].level, "info");
+});
+
+test("a keep-alive flag for another session does not protect this goal", async () => {
+  const hostStub = host({
+    "modes.get": { run: null },
+    "goals.get": { goal: goal() },
+    "goals.setStatus": { goal: goal({ status: "paused", revision: 4 }) },
+  });
+  const result = await pauseGoalAfterStop(
+    { ...deps(hostStub), keepAlive: () => false },
+    { sessionId: "s1", run: stoppedRun },
+  );
+
+  assert.equal(result.status, "paused");
+});

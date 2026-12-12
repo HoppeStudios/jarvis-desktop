@@ -26,11 +26,14 @@ function goals(hostStub, options = {}) {
     registrar: { handle: (channel, handler) => handlers.set(channel, handler) },
     getHost: () => hostStub,
     restore: options.restore,
+    keepAlive: options.keepAlive,
     report: (message, data) => reported.push({ message, data }),
   });
   return {
     reported,
     setStatus: (request) => handlers.get(IPC.invoke.goalsSetStatus)(request),
+    getKeepAlive: (sessionId) => handlers.get(IPC.invoke.goalsKeepAliveGet)(sessionId),
+    setKeepAlive: (request) => handlers.get(IPC.invoke.goalsKeepAliveSet)(request),
   };
 }
 
@@ -154,4 +157,44 @@ test("a resumed goal the restore cannot run is reported, not invented", async ()
   assert.match(reported[0].message, /not scheduled/);
   assert.match(reported[0].data, /^s1: the Agent Host is unavailable$/);
   assert.equal(hostStub.calls.some((call) => call.method === "goals.setNextDue"), false);
+});
+
+/** The keep-alive toggle reads and writes Electron main's own flag. */
+function keepAliveStore(initial = new Map()) {
+  const enabled = new Map(initial);
+  return {
+    isEnabled: (sessionId) => enabled.get(sessionId) === true,
+    setEnabled: (sessionId, value) => {
+      enabled.set(sessionId, value);
+      return value;
+    },
+  };
+}
+
+test("the goal bar can read and toggle the keep-alive flag", async () => {
+  const store = keepAliveStore();
+  const { getKeepAlive, setKeepAlive } = goals(host({}), { keepAlive: store });
+
+  assert.deepEqual(await getKeepAlive("s1"), { sessionId: "s1", enabled: false });
+  assert.deepEqual(await setKeepAlive({ sessionId: "s1", enabled: true }), {
+    sessionId: "s1",
+    enabled: true,
+  });
+  assert.deepEqual(await getKeepAlive("s1"), { sessionId: "s1", enabled: true });
+});
+
+test("the keep-alive flag rejects a request the flag cannot express", async () => {
+  const { setKeepAlive } = goals(host({}), { keepAlive: keepAliveStore() });
+
+  await assert.rejects(() => setKeepAlive({ sessionId: "s1", enabled: "yes" }));
+});
+
+test("without a keep-alive store the toggle answers off", async () => {
+  const { getKeepAlive, setKeepAlive } = goals(host({}));
+
+  assert.deepEqual(await getKeepAlive("s1"), { sessionId: "s1", enabled: false });
+  assert.deepEqual(await setKeepAlive({ sessionId: "s1", enabled: true }), {
+    sessionId: "s1",
+    enabled: false,
+  });
 });

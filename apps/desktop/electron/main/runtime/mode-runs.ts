@@ -85,6 +85,11 @@ export function createModeRunCoordinator(deps: {
    */
   notifyTurn: (sessionId: string, turnId: string, input: ModeTurnNotice) => Promise<void>;
   logger: { app: (...args: any[]) => void };
+  /**
+   * Whether a session asked for its goal never to be paused (the goal bar's
+   * keep-alive toggle). Without it a Stop pauses the goal it carried.
+   */
+  goalKeepAlive?: (sessionId: string) => boolean;
   isQuitting: () => boolean;
 }) {
   /** Durable turn id → the run it holds a claim on. */
@@ -316,7 +321,7 @@ export function createModeRunCoordinator(deps: {
       // run it started - is not that decision and leaves the goal alone.
       if (request.action === "stop" && !options?.internal && result.run?.modeId === "goal") {
         await pauseGoalAfterStop(
-          { getHost: deps.getHost, logger: deps.logger },
+          { getHost: deps.getHost, logger: deps.logger, keepAlive: deps.goalKeepAlive },
           // The stop settled this run: `modes.get` no longer returns it, so the
           // settled result is what the stop closed.
           { sessionId: request.sessionId, run: result.run },

@@ -89,6 +89,12 @@
   gap: 6px;
 }
 
+/* The keep-alive toggle reads as engaged while the goal is set to keep running. */
+.mode-run-keepalive.is-on {
+  color: var(--ds-accent, var(--ds-text-primary));
+  border-color: var(--ds-accent, var(--ds-border-subtle));
+}
+
 .mode-run-confirm {
   color: var(--ds-text-primary);
 }

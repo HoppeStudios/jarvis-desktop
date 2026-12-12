@@ -981,6 +981,7 @@ export const fr = {
       "elapsed": "Durée {{duration}}",
       "lastError": "Dernière erreur : {{message}}",
       "pause": "Mettre en pause",
+      "keepAliveTooltip": "Continuer : ne jamais mettre en pause cet objectif",
       "resume": "Reprendre",
       "stop": "Arrêter",
       "stopConfirm": "Arrêter cette exécution ? La conversation revient à son mode précédent.",

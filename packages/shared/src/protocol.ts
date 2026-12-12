@@ -303,6 +303,12 @@ export const IPC = {
     goalsSetStatus: "pi-desktop/goals/setStatus",
     goalsClear: "pi-desktop/goals/clear",
     /**
+     * The session's "never pause this goal" flag. host-core has no field for
+     * it, so Electron main owns it; the goal bar reads and toggles it here.
+     */
+    goalsKeepAliveGet: "pi-desktop/goals/keepAlive/get",
+    goalsKeepAliveSet: "pi-desktop/goals/keepAlive/set",
+    /**
      * List every paired remote `pi-host` this desktop knows, redacted so no
      * device token reaches the renderer. See ADR 0286 (R2b pairing UX).
      */
