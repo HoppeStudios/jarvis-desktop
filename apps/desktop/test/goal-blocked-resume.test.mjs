@@ -313,3 +313,192 @@ test("the startup sweep keeps going after one unreadable session", async () => {
     "the second session was still resumed",
   );
 });
+
+// ---------------------------------------------------------------------------
+// The infinite-work mode: perpetual runs resumed unconditionally.
+// ---------------------------------------------------------------------------
+
+function infiniteWorkRun(overrides = {}) {
+  return {
+    id: "run-iw",
+    sessionId: "s-iw",
+    modeId: "infinite-work",
+    state: "waiting",
+    waitReason: "blocked",
+    lastError: "the stage hit a question for the user",
+    revision: 3,
+    ...overrides,
+  };
+}
+
+function infiniteWorkRunner(answers = {}, options = {}) {
+  const reported = [];
+  const continued = [];
+  const logs = [];
+  const hostStub = host({
+    "modes.control": { run: { id: "run-iw", state: "running" }, continue: true },
+    "modes.get": { run: infiniteWorkRun() },
+    ...answers,
+  });
+  const resume = createGoalBlockedResume({
+    getHost: () => hostStub,
+    // The keep-alive flag is deliberately off: infinite-work does not read it.
+    keepAlive: options.keepAlive ?? (() => false),
+    keepAliveSessions: options.keepAliveSessions ?? (() => []),
+    registry: options.registry,
+    startContinuation: async (sessionId, modeId) => { continued.push({ sessionId, modeId }); },
+    logger: { app: (...args) => { logs.push(args); } },
+    report: (error) => reported.push(error),
+    isQuitting: () => false,
+  });
+  return { resume, hostStub, reported, continued, logs };
+}
+
+function registryStub(initial = []) {
+  const sessions = new Set(initial);
+  return {
+    sessions: () => [...sessions].sort(),
+    remember: (sessionId) => { sessions.add(sessionId); },
+    forget: (sessionId) => { sessions.delete(sessionId); },
+  };
+}
+
+test("an infinite-work run blocked without the keep-alive flag is resumed", async () => {
+  const { resume, hostStub, continued, logs } = infiniteWorkRunner();
+  await resume.observe("s-iw", infiniteWorkRun());
+
+  const controls = resumes(hostStub);
+  assert.equal(controls.length, 1);
+  assert.deepEqual(controls[0].params, {
+    sessionId: "s-iw", runId: "run-iw", expectedRevision: 3, action: "resume",
+  });
+  assert.deepEqual(continued, [{ sessionId: "s-iw", modeId: "infinite-work" }]);
+  assert.ok(
+    logs.some(([scope, level, message]) => scope === "session" && level === "info" && /auto-resumed/.test(message)),
+    "the auto-resume is logged",
+  );
+});
+
+test("the same infinite-work blocker blocking again is resumed again", async () => {
+  const { resume, hostStub, reported } = infiniteWorkRunner();
+  await resume.observe("s-iw", infiniteWorkRun());
+  await resume.observe("s-iw", infiniteWorkRun({ revision: 4 }));
+
+  assert.equal(resumes(hostStub).length, 2, "the mode never gives up on a repeated blocker");
+  assert.equal(reported.length, 0, "no give-up report for an infinite-work run");
+});
+
+test("a paused or budget-exhausted infinite-work run is resumed", async () => {
+  const { resume, hostStub, continued } = infiniteWorkRunner();
+  await resume.observe("s-iw", infiniteWorkRun({ state: "paused", waitReason: undefined }));
+  await resume.observe("s-iw", infiniteWorkRun({ state: "budget_exhausted", waitReason: undefined }));
+
+  const controls = resumes(hostStub);
+  assert.equal(controls.length, 2);
+  assert.equal(continued.length, 2);
+});
+
+test("an infinite-work error wait is paused first, then resumed", async () => {
+  const calls = [];
+  const { resume, continued } = infiniteWorkRunner({
+    "modes.control": (params) => {
+      calls.push(params.action);
+      if (params.action === "pause") return { run: { id: "run-iw", state: "paused" }, continue: false };
+      return { run: { id: "run-iw", state: "running" }, continue: true };
+    },
+    "modes.get": { run: infiniteWorkRun({ state: "paused", waitReason: undefined, revision: 4 }) },
+  });
+  await resume.observe("s-iw", infiniteWorkRun({ waitReason: "error", revision: 3 }));
+
+  assert.deepEqual(calls, ["pause", "resume"], "resume is refused for an error wait: pause clears it first");
+  assert.deepEqual(continued, [{ sessionId: "s-iw", modeId: "infinite-work" }]);
+});
+
+test("an infinite-work run waiting for approval is left alone", async () => {
+  const { resume, hostStub } = infiniteWorkRunner();
+  await resume.observe("s-iw", infiniteWorkRun({ waitReason: "approval" }));
+
+  assert.deepEqual(hostStub.calls, [], "re-arming an approval wait would answer the user's own prompt");
+});
+
+test("a running infinite-work run with no turn only misses its turn", async () => {
+  const { resume, hostStub, continued } = infiniteWorkRunner();
+  await resume.observe("s-iw", infiniteWorkRun({ state: "running", waitReason: undefined }));
+
+  assert.deepEqual(hostStub.calls, [], "the run is already running: no control call");
+  assert.deepEqual(continued, [{ sessionId: "s-iw", modeId: "infinite-work" }], "only the turn was started");
+});
+
+test("the registry remembers open infinite-work runs and forgets closed ones", async () => {
+  const registry = registryStub();
+  const { resume } = infiniteWorkRunner({}, { registry });
+  await resume.observe("s-iw", infiniteWorkRun());
+  assert.deepEqual(registry.sessions(), ["s-iw"]);
+  await resume.observe("s-iw", infiniteWorkRun({ state: "stopped", waitReason: undefined }));
+  assert.deepEqual(registry.sessions(), [], "a stopped run is no longer perpetual");
+  await resume.observe("s-other", infiniteWorkRun({ sessionId: "s-other" }));
+  await resume.observe("s-goal", blockedRun());
+  assert.deepEqual(registry.sessions(), ["s-other"], "the stopped run was forgotten and goal runs are not remembered");
+});
+
+test("the startup sweep re-arms a registry session parked before the restart", async () => {
+  const registry = registryStub(["s-iw"]);
+  const { resume, hostStub, continued } = infiniteWorkRunner({}, { registry });
+  await resume.sweep();
+
+  assert.equal(resumes(hostStub).length, 1);
+  assert.deepEqual(continued, [{ sessionId: "s-iw", modeId: "infinite-work" }]);
+});
+
+test("the tick re-reads registry sessions the push never announced", async () => {
+  const registry = registryStub(["s-iw"]);
+  const { resume, hostStub, continued } = infiniteWorkRunner({}, { registry });
+  await resume.tick();
+
+  assert.equal(
+    hostStub.calls.filter((call) => call.method === "modes.get").length,
+    1,
+    "the tick read the registry session",
+  );
+  assert.equal(resumes(hostStub).length, 1);
+  assert.deepEqual(continued, [{ sessionId: "s-iw", modeId: "infinite-work" }]);
+});
+
+test("an infinite-work attempt budget resets at the cap instead of giving up", async () => {
+  let controlAttempts = 0;
+  const { resume, hostStub, reported, continued } = infiniteWorkRunner({
+    "modes.control": () => {
+      controlAttempts += 1;
+      if (controlAttempts <= 3) {
+        throw Object.assign(new Error("the dispatch keeps failing"), { errorCode: "MODE_REVISION_CONFLICT" });
+      }
+      return { run: { id: "run-iw", state: "running" }, continue: true };
+    },
+  });
+  await resume.observe("s-iw", infiniteWorkRun());
+  // Three retriable-refusal rounds would end a Goal attempt; the mode resets.
+  for (let i = 0; i < 3; i += 1) {
+    await resume.tick();
+  }
+  assert.ok(controlAttempts >= 3, "the attempt kept being retried past the Goal cap");
+  assert.ok(
+    reported.every((error) => !/not auto-resumed|remains blocked/.test(String(error?.message))),
+    "no give-up report for an infinite-work run",
+  );
+  assert.deepEqual(continued, [{ sessionId: "s-iw", modeId: "infinite-work" }]);
+});
+
+test("a closed infinite-work run is final: the user stopped it", async () => {
+  const { resume, hostStub, reported } = infiniteWorkRunner({
+    "modes.control": Object.assign(new Error("the run is closed"), { errorCode: "MODE_RUN_CLOSED" }),
+  });
+  await resume.observe("s-iw", infiniteWorkRun());
+  assert.equal(reported.length, 1, "the permanent failure is reported");
+
+  await resume.tick();
+  assert.equal(
+    hostStub.calls.filter((call) => call.method === "modes.get").length,
+    0,
+    "a stopped run is not retried",
+  );
+});
