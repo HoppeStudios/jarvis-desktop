@@ -1,6 +1,11 @@
-# Explicit local installation setup
+# ADR: Explicit local installation setup
 
-Status: Implemented candidate
+- Status: Implemented candidate
+
+## Context
+
+Local installation setup must preserve accounts, credentials and live sessions
+while applying only curated preferences through existing validated handlers.
 
 ## Decision
 

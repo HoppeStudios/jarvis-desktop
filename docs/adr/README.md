@@ -449,3 +449,7 @@ git history.
 | bounded-session-context-restoration | [Bounded session context restoration](bounded-session-context-restoration.md) | Accepted |
 | project-instruction-updates | [Deliver mid-session project instructions with tool results](project-instruction-updates.md) | Accepted (#2795; amends 0037) |
 | task-thinking-override | [Per-delegation thinking override on Task](task-thinking-override.md) | Accepted |
+| installer-setup-contract | [Explicit local installation setup](installer-setup-contract.md) | Implemented candidate |
+| jarvis-computer-interface | [Jarvis native computer interface and approximate chat lookup](jarvis-computer-interface.md) | Implementation candidate |
+| jarvis-live-coordinator | [Jarvis Live coordinator](jarvis-live-coordinator.md) | Implementation candidate |
+| seven-day-chat-archive | [Four-week inactivity archive](seven-day-chat-archive.md) | Implemented candidate |
