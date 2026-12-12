@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const root = resolve(process.env.PI_DESKTOP_SOURCE_ROOT ?? resolve(dirname(fileURLToPath(import.meta.url)), ".."));
 const require = createRequire(import.meta.url);
 const asar = require(resolve(root, "node_modules/.pnpm/@electron+asar@3.4.1/node_modules/@electron/asar"));
 
