@@ -6,5 +6,5 @@ export function jarvisSessionPolicy<T extends Record<string, unknown>>(input: T,
   return { ...input,
     ...(creating ? { providerId: input.providerId ?? defaults.defaultProviderId } : {}),
     ...(creating && input.thinkingLevel === undefined ? { thinkingLevel: "medium" } : {}),
-    modelId: "gpt-6.1-sol", fastMode: true };
+    fastMode: true };
 }
