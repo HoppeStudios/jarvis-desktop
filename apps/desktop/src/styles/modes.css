@@ -89,16 +89,35 @@
   gap: 6px;
 }
 
-/* The keep-alive toggle reads as engaged while the goal is set to keep running. */
-.mode-run-keepalive.is-on {
+/* The two toggles sit next to each other and must never be mistaken for one
+   another: an engaged keep-alive is a soft accent tint, an engaged hard lock
+   is a filled chip with a ring. The doubled `.icon-btn` keeps these ahead of
+   `.icon-btn:hover` in the cascade whichever stylesheet order the build
+   produces, so a hover cannot wash the engaged state back to grey. */
+.icon-btn.mode-run-keepalive.is-on {
   color: var(--ds-accent, var(--ds-text-primary));
   border-color: var(--ds-accent, var(--ds-border-subtle));
+  background: color-mix(in oklab, var(--ds-accent, var(--ds-text-primary)) 16%, transparent);
 }
 
-/* The hard-lock toggle reads as engaged while the goal is locked against the agent. */
-.mode-run-hardlock.is-on {
-  color: var(--ds-accent, var(--ds-text-primary));
-  border-color: var(--ds-accent, var(--ds-border-subtle));
+.icon-btn.mode-run-keepalive.is-on:hover {
+  background: color-mix(in oklab, var(--ds-accent, var(--ds-text-primary)) 26%, transparent);
+}
+
+/* `--ds-accent` is a near-white in the dark theme and a near-black in the
+   light one, so the glyph takes the opaque surface token rather than a fixed
+   colour and keeps its contrast in both. */
+.icon-btn.mode-run-hardlock.is-on {
+  color: var(--ds-bg-elevated-opaque);
+  border-color: var(--ds-accent, var(--ds-text-primary));
+  background: var(--ds-accent, var(--ds-text-primary));
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--ds-accent, var(--ds-text-primary)) 35%, transparent);
+}
+
+.icon-btn.mode-run-hardlock.is-on:hover {
+  color: var(--ds-bg-elevated-opaque);
+  background: var(--ds-accent-hover, var(--ds-accent, var(--ds-text-primary)));
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-accent, var(--ds-text-primary)) 50%, transparent);
 }
 
 .mode-run-confirm {

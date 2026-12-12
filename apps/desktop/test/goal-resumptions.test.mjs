@@ -70,7 +70,7 @@ test("a paused goal run is resumed through modes.control first", async () => {
   assert.deepEqual(calls, ["s1"]);
 });
 
-test("a busy goal run is reported and retried on the next tick", async () => {
+test("a goal run already working its turn is not a failed resumption", async () => {
   const reported = [];
   const hostStub = host({
     "goals.due": { goals: [{ sessionId: "s1" }] },
@@ -84,10 +84,37 @@ test("a busy goal run is reported and retried on the next tick", async () => {
   });
   await runner.tick();
 
-  assert.equal(reported.length, 1);
-  const reschedules = hostStub.calls.filter((call) => call.method === "goals.setNextDue");
-  assert.equal(reschedules.length, 1, "the deadline was never cleared, only backfilled");
-  assert.ok(reschedules[0].params.nextDueAt > 0);
+  assert.deepEqual(reported, [], "a turn working the goal is progress, not a failure");
+  assert.equal(
+    hostStub.calls.filter((call) => call.method === "goals.setNextDue").length,
+    0,
+    "the deadline is left alone, so the tick after the turn still continues the goal",
+  );
+  assert.equal(
+    hostStub.calls.filter((call) => call.method === "modes.control").length,
+    0,
+    "a run holding a turn is neither paused nor resumed",
+  );
+});
+
+test("a goal run working its turn does not burn the retry ladder", async () => {
+  const reported = [];
+  const hostStub = host({
+    "goals.due": { goals: [{ sessionId: "s1" }, { sessionId: "s2" }] },
+    "modes.get": goalRun({ activeTurnId: "turn-9" }),
+  });
+  const runner = createGoalResumptions({
+    getHost: () => hostStub,
+    startContinuation: async () => { throw new Error("must not dispatch a busy run"); },
+    report: (error) => reported.push(error),
+    isQuitting: () => false,
+  });
+  // Ten ticks of a long turn: the old behaviour reported every one of them
+  // and pushed the deadline further out on the ladder each time.
+  for (let tick = 0; tick < 10; tick += 1) await runner.tick();
+
+  assert.deepEqual(reported, [], "a long turn never reports a resumption failure");
+  assert.equal(hostStub.calls.filter((call) => call.method === "goals.setNextDue").length, 0);
 });
 
 test("a goal without an open goal run is left for the user", async () => {

@@ -140,7 +140,17 @@ export function createGoalResumptions(options: {
         restored.reason ?? "the goal run could not be restored",
       );
     }
-    if (run.activeTurnId) throw failure("MODE_CLAIM_REJECTED", "the goal run is busy");
+    if (run.activeTurnId) {
+      // The run is working the goal right now. That is the opposite of a
+      // failed resumption, and treating it as one made every long turn a
+      // stream of bogus `goal resumption failed` warnings — each one burning
+      // a rung of the retry ladder against a goal that was never stuck, and
+      // telling the user a goal was failing while it was plainly working.
+      // Nothing is dispatched, nothing is reported and the deadline is left
+      // exactly as it is, so the first tick after the turn ends still
+      // continues the goal. `goal-hard-lock` holds the same line.
+      return;
+    }
     if (run.state === "budget_exhausted") {
       throw budgetExhausted();
     }
