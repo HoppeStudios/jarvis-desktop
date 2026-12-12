@@ -1,4 +1,4 @@
-import { ErrorCodes, IPC, type AgentEventEnvelope, type PlanExecutionFinishStatus, type Risk } from "@pi-desktop/shared";
+import { ErrorCodes, IPC, type AgentEventEnvelope, type ModeRun, type PlanExecutionFinishStatus, type Risk } from "@pi-desktop/shared";
 import { assertLinuxGlibcSupported } from "../linux-glibc";
 import { HostProcess } from "../host-process";
 import type { Logger } from "../logger";
@@ -24,6 +24,8 @@ export type HostRuntimeDependencies = {
   sendToRenderer: (channel: string, payload: unknown) => void;
   /** Settles the session mode of a run that closed; true when it changed. */
   settleModeReturn: (sessionId: string, run: { id: string; state: string }) => Promise<boolean>;
+  /** The Host's `modes.changed` push; the keep-alive blocked-goal auto-resume watches it. */
+  onModesChanged?: (sessionId: string, run: ModeRun | null) => void;
   emitAgentEvent: (envelope: AgentEventEnvelope) => void;
   togglePluginLauncher: () => Promise<void>;
   finishTurn: FinishTurn;
@@ -62,6 +64,7 @@ export function createHostRuntime({
   pluginActiveInProject,
   sendToRenderer,
   settleModeReturn,
+  onModesChanged,
   emitAgentEvent,
   togglePluginLauncher,
   finishTurn,
@@ -344,6 +347,11 @@ export function createHostRuntime({
     } else if (method === "modes.changed") {
       sendToRenderer(IPC.event.modesChanged, params);
       const { sessionId, run } = (params ?? {}) as { sessionId?: unknown; run?: { id?: unknown; state?: unknown } | null };
+      if (typeof sessionId === "string") {
+        // A Goal run that parked itself blocked is the keep-alive auto-resume's
+        // trigger; the push never waits for it and it never fails the handler.
+        onModesChanged?.(sessionId, (run as ModeRun | null | undefined) ?? null);
+      }
       if (typeof sessionId === "string" && typeof run?.id === "string" && typeof run.state === "string") {
         void settleModeReturn(sessionId, { id: run.id, state: run.state })
           .then((changed) => {

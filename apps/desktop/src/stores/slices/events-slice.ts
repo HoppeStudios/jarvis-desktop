@@ -177,9 +177,14 @@ export function createEventsSlice({
         const currentMode = state.sessions.find(
           (session) => session.id === event.sessionId,
         )?.mode;
+        // Only a pending→approved transition this renderer actually observed
+        // renames a Goal session; a checkpoint retained from an earlier
+        // approval must not keep rewriting the mode away from the Host's.
+        const approvalJustGranted =
+          previousCheckpoint?.status === "pending" && event.proposal?.status === "approved";
         const nextMode = modeAfterPlanningUpdate(currentMode, event.state, () =>
           sessionModeForPlanningState(event.state, event.kind ?? checkpoint?.kind),
-          event.proposal ?? (previousCheckpoint?.status === "pending" ? checkpoint : undefined),
+          approvalJustGranted,
         );
         const executionActive = isActivePlanExecution(checkpoint);
         const planExecutionWasActive = isActivePlanExecution(previousCheckpoint);

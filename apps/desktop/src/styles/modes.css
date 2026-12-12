@@ -95,6 +95,12 @@
   border-color: var(--ds-accent, var(--ds-border-subtle));
 }
 
+/* The hard-lock toggle reads as engaged while the goal is locked against the agent. */
+.mode-run-hardlock.is-on {
+  color: var(--ds-accent, var(--ds-text-primary));
+  border-color: var(--ds-accent, var(--ds-border-subtle));
+}
+
 .mode-run-confirm {
   color: var(--ds-text-primary);
 }

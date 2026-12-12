@@ -12,6 +12,7 @@
  */
 import type { GoalDueResult, ModeRunResult } from "@pi-desktop/shared";
 import type { GoalRestoreHook } from "./goal-recovery";
+import { goalRetryDeadline } from "./goal-retry-backoff";
 
 /** Model-facing content of a Host-started resumption; the stage brief carries the rest. */
 export const GOAL_RESUME_CONTENT =
@@ -26,7 +27,7 @@ const GOAL_MODE_ID = "goal";
  * turn or a queued prompt still holds the session; the goal must not be
  * paused for a second, it waits for the next tick.
  */
-const RETRIABLE_ERRORS = new Set([
+export const RETRIABLE_ERRORS = new Set([
   "MODE_CLAIM_REJECTED",
   "MODE_REVISION_CONFLICT",
   "MODE_RUN_ACTIVE",
@@ -70,7 +71,7 @@ function spentBudget(error: unknown): boolean {
     && (error as { budgetExhausted?: unknown }).budgetExhausted === true;
 }
 
-function errorCode(error: unknown): string | undefined {
+export function errorCode(error: unknown): string | undefined {
   if (typeof error !== "object" || error === null) return undefined;
   const data = (error as { data?: unknown }).data;
   const nested = typeof data === "object" && data !== null
@@ -106,6 +107,12 @@ export function createGoalResumptions(options: {
    * so an unknown error gets its bounded set of attempts and nothing more.
    */
   const failures = new Map<string, number>();
+  /**
+   * Consecutive failures per session for the retry ladder alone. Unlike
+   * `failures` the keep-alive path does not clear it: a goal the user asked to
+   * keep running still must not be retried six times a minute forever.
+   */
+  const streaks = new Map<string, number>();
 
   async function resume(host: Host, sessionId: string): Promise<void> {
     const { run } = await host.call<ModeRunResult>("modes.get", { sessionId });
@@ -172,16 +179,24 @@ export function createGoalResumptions(options: {
         try {
           await resume(host, goal.sessionId);
           failures.delete(goal.sessionId);
+          streaks.delete(goal.sessionId);
         } catch (error) {
           options.report(error);
           const code = errorCode(error) ?? "";
           const attempts = (failures.get(goal.sessionId) ?? 0) + 1;
           failures.set(goal.sessionId, attempts);
+          const streak = (streaks.get(goal.sessionId) ?? 0) + 1;
+          streaks.set(goal.sessionId, streak);
           if (RETRIABLE_ERRORS.has(code) || (!PERMANENT_ERRORS.has(code) && attempts < UNKNOWN_ERROR_ATTEMPTS)) {
             // A retriable failure keeps the deadline and is backfilled to now
-            // so an old deadline does not depend on the due-list threshold.
+            // plus its rung on the shared ladder, so an old deadline does not
+            // depend on the due-list threshold and a session that cannot be
+            // claimed yet is not polled every tick.
             await host
-              .call("goals.setNextDue", { sessionId: goal.sessionId, nextDueAt: Date.now() })
+              .call("goals.setNextDue", {
+                sessionId: goal.sessionId,
+                nextDueAt: goalRetryDeadline(streak),
+              })
               .catch(options.report);
           } else if (options.keepAlive?.(goal.sessionId) && !spentBudget(error)) {
             // The user asked this goal to keep running, so nothing pauses it:
@@ -194,7 +209,10 @@ export function createGoalResumptions(options: {
               new Error(`the goal was kept running instead of paused: ${code || "unrecognised failure"}`),
             );
             await host
-              .call("goals.setNextDue", { sessionId: goal.sessionId, nextDueAt: Date.now() })
+              .call("goals.setNextDue", {
+                sessionId: goal.sessionId,
+                nextDueAt: goalRetryDeadline(streak),
+              })
               .catch(options.report);
           } else {
             // A permanent failure must leave the due list: every tick would

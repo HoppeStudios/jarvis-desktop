@@ -988,6 +988,7 @@ export const ko = {
       lastError: "마지막 오류: {{message}}",
       pause: "일시 중지",
       keepAliveTooltip: "계속 실행: 이 목표를 일시 중지하지 않음",
+      hardLockTooltip: "강제 잠금: 에이전트가 무엇이든 보고해도 이 목표를 계속 실행",
       resume: "재개",
       stop: "중지",
       stopConfirm: "이 실행을 중지할까요? 대화가 이전 모드로 돌아갑니다.",

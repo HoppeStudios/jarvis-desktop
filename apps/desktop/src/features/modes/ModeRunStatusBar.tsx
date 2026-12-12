@@ -1,4 +1,4 @@
-import { HeartPulse, Pause, Pencil, Play, Trash2 } from "lucide-react";
+import { HeartPulse, Lock, Pause, Pencil, Play, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -91,6 +91,36 @@ export function ModeRunStatusPanel({ run }: { run: ModeRun }) {
       cancelled = true;
     };
   }, [run.sessionId]);
+  /**
+   * The hard lock: the stronger promise beside the keep-alive flag. It re-arms
+   * whatever state the agent left the run in, so it reads from its own channel
+   * and is only lifted by its own button.
+   */
+  const [hardLock, setHardLock] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void goalsApi
+      .hardLock(run.sessionId)
+      .then((result) => {
+        if (!cancelled) setHardLock(result.enabled);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [run.sessionId]);
+
+  const toggleHardLock = async () => {
+    const next = !hardLock;
+    setHardLock(next);
+    try {
+      const result = await goalsApi.setHardLock(run.sessionId, next);
+      setHardLock(result.enabled);
+    } catch (error) {
+      setHardLock(!next);
+      showToast(modeErrorMessage(t, error), { variant: "error" });
+    }
+  };
 
   const toggleKeepAlive = async () => {
     const next = !keepAlive;
@@ -189,6 +219,15 @@ export function ModeRunStatusPanel({ run }: { run: ModeRun }) {
               onClick={() => void toggleKeepAlive()}
             >
               <HeartPulse size={14} aria-hidden="true" />
+            </TooltipButton>
+            <TooltipButton
+              className={`icon-btn icon-btn-square mode-run-hardlock${hardLock ? " is-on" : ""}`}
+              tooltip={t("modes.run.hardLockTooltip")}
+              aria-pressed={hardLock}
+              disabled={busy}
+              onClick={() => void toggleHardLock()}
+            >
+              <Lock size={14} aria-hidden="true" />
             </TooltipButton>
             {controls.pause ? (
               <TooltipButton className="icon-btn icon-btn-square" tooltip={t("modes.run.pause")} disabled={busy} onClick={() => void control("pause")}>

@@ -75,9 +75,12 @@ import { createEventPersistence } from "./runtime/event-persistence";
 import { createPlanRuntime } from "./runtime/plans";
 import { createModeServices } from "./runtime/mode-services";
 import { GOAL_RESUME_CONTENT, createGoalResumptions } from "./runtime/goal-resumptions";
+import { GOAL_BLOCKED_RESUME_CONTENT, INFINITE_WORK_RESUME_CONTENT, createGoalBlockedResume } from "./runtime/goal-blocked-resume";
+import { GOAL_HARD_LOCK_CONTENT, createGoalHardLock } from "./runtime/goal-hard-lock";
 import { createGoalRecovery, type GoalRestoreHook } from "./runtime/goal-recovery";
 import { GOAL_RESTORE_CONTENT, restoreGoalRun } from "./runtime/goal-restore";
 import { createGoalKeepAlive } from "./runtime/goal-keepalive";
+import { INFINITE_WORK_MODE_ID, createPerpetualRegistry } from "./runtime/perpetual-modes";
 import { createRuntimeLifecycle } from "./runtime/lifecycle";
 import {
   createProviderCatalogRuntime,
@@ -743,13 +746,50 @@ const goalKeepAlive = createGoalKeepAlive({
     logger.app("runtime", "warn", message, { ...(data ? { data } : {}) }),
 });
 
+/**
+ * The registry of sessions holding an open infinite-work run: the mode never
+ * stops by design, so its parked runs are re-armed here, including across
+ * restarts. It mirrors the goal keep-alive file's persistence.
+ */
+const perpetualRegistry = createPerpetualRegistry({
+  filePath: join(dataDir, "perpetual-modes.json"),
+  report: (message, data) =>
+    logger.app("runtime", "warn", message, { ...(data ? { data } : {}) }),
+});
+
+/**
+ * Auto-resume for perpetual mode runs: with the session's "never pause this
+ * goal" flag on, a Goal run that parks itself `waiting`/`blocked` is resumed
+ * automatically, at most once per distinct blocker occurrence; an
+ * infinite-work run is resumed unconditionally, in every state it can park
+ * itself in, because the mode's contract is that it never stops. The Host's
+ * `modes.changed` push is the trigger for the state changes that happen while
+ * the app runs; the runner's tick retries the attempts a retriable dispatch
+ * failure left pending and re-reads the perpetual registry's sessions.
+ */
+const goalBlockedResume = createGoalBlockedResume({
+  getHost,
+  keepAlive: goalKeepAlive.neverPauses,
+  keepAliveSessions: goalKeepAlive.sessions,
+  registry: perpetualRegistry,
+  startContinuation: async (sessionId, modeId) => {
+    const bridge = mainState.agentHostBridge;
+    if (!bridge) throw Object.assign(new Error("Agent Host unavailable"), { errorCode: "AGENT_UNAVAILABLE" });
+    const content = modeId === INFINITE_WORK_MODE_ID ? INFINITE_WORK_RESUME_CONTENT : GOAL_BLOCKED_RESUME_CONTENT;
+    return bridge.startModeContinuation(sessionId, "host", content);
+  },
+  logger,
+  report: (error) => logger.app("runtime", "warn", "goal blocked auto-resume failed", { data: String(error) }),
+  isQuitting: () => mainState.quitting,
+});
+
 const modeServices = createModeServices({
   getHost,
   getAgentHostBridge: () => mainState.agentHostBridge,
   getSidecar,
   sendToRenderer,
   logger,
-  goalKeepAlive: goalKeepAlive.isEnabled,
+  goalKeepAlive: goalKeepAlive.neverPauses,
   isQuitting: () => mainState.quitting,
 });
 
@@ -904,6 +944,9 @@ const { startHost } = createHostRuntime({
   pluginActiveInProject,
   sendToRenderer,
   settleModeReturn: (sessionId, run) => modeServices.runs.settleReturn(sessionId, run),
+  onModesChanged: (sessionId, run) => {
+    void goalBlockedResume.observe(sessionId, run);
+  },
   emitAgentEvent,
   togglePluginLauncher,
   finishTurn,
@@ -1219,7 +1262,31 @@ const goalResumptions = createGoalResumptions({
     return bridge.startModeContinuation(sessionId, "host", GOAL_RESUME_CONTENT);
   },
   report: (error) => logger.app("runtime", "warn", "goal resumption failed", { data: String(error) }),
-  keepAlive: goalKeepAlive.isEnabled,
+  keepAlive: goalKeepAlive.neverPauses,
+  isQuitting: () => mainState.quitting,
+});
+
+/**
+ * The hard lock: the goal bar's second toggle. Where the keep-alive flag only
+ * decides whether a failure pauses the goal, this re-arms whatever state the
+ * agent left the run in — paused, blocked, an aborted turn, a run the agent
+ * closed with a finished stage — on the 30 s tick, forever. Attempts that
+ * cannot succeed yet climb the shared retry ladder instead of giving up.
+ * A goal the Host already closed as `achieved` is terminal there and is
+ * reported rather than pretended away.
+ */
+const goalHardLock = createGoalHardLock({
+  getHost,
+  hardLock: goalKeepAlive.isHardLocked,
+  hardLockSessions: goalKeepAlive.hardLockSessions,
+  restore: restoreStoppedGoalRun,
+  startContinuation: async (sessionId) => {
+    const bridge = mainState.agentHostBridge;
+    if (!bridge) throw Object.assign(new Error("Agent Host unavailable"), { errorCode: "AGENT_UNAVAILABLE" });
+    return bridge.startModeContinuation(sessionId, "host", GOAL_HARD_LOCK_CONTENT);
+  },
+  logger,
+  report: (error) => logger.app("runtime", "warn", "goal hard lock re-arm failed", { data: String(error) }),
   isQuitting: () => mainState.quitting,
 });
 
@@ -1259,7 +1326,17 @@ registerApplicationStartup({
   registerIpc,
   bootBackends,
   planUiProbe,
-  resumeDueGoals: goalResumptions.tick,
+  resumeDueGoals: async () => {
+    // The startup sweep catches the runs that were already blocked when the
+    // app started and so never earned a `modes.changed` push; it runs once.
+    await goalBlockedResume.sweep();
+    // Then the auto-resume retries its pending attempts on this tick.
+    await goalBlockedResume.tick();
+    // The hard lock runs before the resumptions so a goal it re-armed has
+    // already spent its deadline and is not dispatched a second time.
+    await goalHardLock.tick();
+    await goalResumptions.tick();
+  },
   recoverGoals: goalRecovery.sweep,
   watchGoals: goalRecovery.sweep,
   applyApplicationMenuSettings,

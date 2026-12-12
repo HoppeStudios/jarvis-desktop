@@ -281,7 +281,7 @@ export function createSessionSlice({
                   ...session,
                   mode: modeAfterPlanningUpdate(durableMode, hostState, () =>
                     sessionModeForPlanningState(hostState, nextKind),
-                    wasPending ? checkpoint : undefined,
+                    wasPending && checkpoint?.status === "approved",
                   ),
                 }
               : session,
@@ -910,7 +910,21 @@ export function createSessionSlice({
         return;
       }
       if (!sessionAllows(get().sessions.find((session) => session.id === sessionId), "canConfigureModel")) return;
-      if (get().pendingPlans[sessionId]?.status === "pending") return;
+      if (get().pendingPlans[sessionId]?.status === "pending") {
+        // A proposal the Host expired without emitting `plans.changed` would
+        // lock the mode selector forever: every click returned silently and
+        // the session could not leave Plan. Ask the Host, and only a proposal
+        // it still confirms may hold the switch.
+        let stillPending = false;
+        try {
+          const authoritative = await api.pendingPlans(sessionId);
+          stillPending = latestPlanProposal(authoritative.plans, sessionId)?.status === "pending";
+        } catch {
+          stillPending = true;
+        }
+        if (stillPending) return;
+        set((state) => ({ pendingPlans: withoutRecordKey(state.pendingPlans, sessionId) }));
+      }
       if (config.mode !== get().sessions.find((session) => session.id === sessionId)?.mode) {
         runtime.sessionModeSelections.set(sessionId, (runtime.sessionModeSelections.get(sessionId) ?? 0) + 1);
       }

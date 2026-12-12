@@ -982,6 +982,7 @@ export const de = {
       "lastError": "Letzter Fehler: {{message}}",
       "pause": "Pausieren",
       "keepAliveTooltip": "Weiterlaufen: dieses Ziel nie pausieren",
+      "hardLockTooltip": "Harte Sperre: dieses Ziel läuft weiter, was der Agent auch meldt",
       "resume": "Fortsetzen",
       "stop": "Stoppen",
       "stopConfirm": "Diesen Lauf stoppen? Der Chat kehrt zu seinem vorherigen Modus zurück.",

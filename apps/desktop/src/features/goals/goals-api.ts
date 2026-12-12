@@ -118,6 +118,10 @@ export const goalsApi = {
     invoke<{ sessionId: string; enabled: boolean }>(IPC.invoke.goalsKeepAliveGet, sessionId),
   setKeepAlive: (sessionId: string, enabled: boolean) =>
     invoke<{ sessionId: string; enabled: boolean }>(IPC.invoke.goalsKeepAliveSet, { sessionId, enabled }),
+  /** Whether this session's goal is hard-locked, i.e. re-armed no matter what. */
+  hardLock: (sessionId: string) => invoke<{ sessionId: string; enabled: boolean }>(IPC.invoke.goalsHardLockGet, sessionId),
+  setHardLock: (sessionId: string, enabled: boolean) =>
+    invoke<{ sessionId: string; enabled: boolean }>(IPC.invoke.goalsHardLockSet, { sessionId, enabled }),
   onChanged: (listener: (event: GoalChangedEvent) => void): (() => void) => {
     const bridge = window.piDesktop;
     if (!bridge?.on) return () => undefined;
