@@ -982,6 +982,7 @@ export const fr = {
       "lastError": "Dernière erreur : {{message}}",
       "pause": "Mettre en pause",
       "keepAliveTooltip": "Continuer : ne jamais mettre en pause cet objectif",
+      "hardLockTooltip": "Verrou strict : cet objectif continue quoi que l'agent signale",
       "resume": "Reprendre",
       "stop": "Arrêter",
       "stopConfirm": "Arrêter cette exécution ? La conversation revient à son mode précédent.",

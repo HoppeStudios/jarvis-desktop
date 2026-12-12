@@ -980,6 +980,7 @@ export const ptBR = {
       lastError: "Último erro: {{message}}",
       pause: "Pausar",
       keepAliveTooltip: "Continuar ativo: nunca pausar esta meta",
+      hardLockTooltip: "Trava firme: mantenha esta meta rodando aconteça o que o agente reporte",
       resume: "Retomar",
       stop: "Parar",
       stopConfirm: "Parar esta execução? A conversa volta ao modo anterior.",

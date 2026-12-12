@@ -76,6 +76,7 @@ import { createPlanRuntime } from "./runtime/plans";
 import { createModeServices } from "./runtime/mode-services";
 import { GOAL_RESUME_CONTENT, createGoalResumptions } from "./runtime/goal-resumptions";
 import { GOAL_BLOCKED_RESUME_CONTENT, createGoalBlockedResume } from "./runtime/goal-blocked-resume";
+import { GOAL_HARD_LOCK_CONTENT, createGoalHardLock } from "./runtime/goal-hard-lock";
 import { createGoalRecovery, type GoalRestoreHook } from "./runtime/goal-recovery";
 import { GOAL_RESTORE_CONTENT, restoreGoalRun } from "./runtime/goal-restore";
 import { createGoalKeepAlive } from "./runtime/goal-keepalive";
@@ -754,7 +755,7 @@ const goalKeepAlive = createGoalKeepAlive({
  */
 const goalBlockedResume = createGoalBlockedResume({
   getHost,
-  keepAlive: goalKeepAlive.isEnabled,
+  keepAlive: goalKeepAlive.neverPauses,
   keepAliveSessions: goalKeepAlive.sessions,
   startContinuation: async (sessionId) => {
     const bridge = mainState.agentHostBridge;
@@ -772,7 +773,7 @@ const modeServices = createModeServices({
   getSidecar,
   sendToRenderer,
   logger,
-  goalKeepAlive: goalKeepAlive.isEnabled,
+  goalKeepAlive: goalKeepAlive.neverPauses,
   isQuitting: () => mainState.quitting,
 });
 
@@ -1245,7 +1246,31 @@ const goalResumptions = createGoalResumptions({
     return bridge.startModeContinuation(sessionId, "host", GOAL_RESUME_CONTENT);
   },
   report: (error) => logger.app("runtime", "warn", "goal resumption failed", { data: String(error) }),
-  keepAlive: goalKeepAlive.isEnabled,
+  keepAlive: goalKeepAlive.neverPauses,
+  isQuitting: () => mainState.quitting,
+});
+
+/**
+ * The hard lock: the goal bar's second toggle. Where the keep-alive flag only
+ * decides whether a failure pauses the goal, this re-arms whatever state the
+ * agent left the run in — paused, blocked, an aborted turn, a run the agent
+ * closed with a finished stage — on the 30 s tick, forever. Attempts that
+ * cannot succeed yet climb the shared retry ladder instead of giving up.
+ * A goal the Host already closed as `achieved` is terminal there and is
+ * reported rather than pretended away.
+ */
+const goalHardLock = createGoalHardLock({
+  getHost,
+  hardLock: goalKeepAlive.isHardLocked,
+  hardLockSessions: goalKeepAlive.hardLockSessions,
+  restore: restoreStoppedGoalRun,
+  startContinuation: async (sessionId) => {
+    const bridge = mainState.agentHostBridge;
+    if (!bridge) throw Object.assign(new Error("Agent Host unavailable"), { errorCode: "AGENT_UNAVAILABLE" });
+    return bridge.startModeContinuation(sessionId, "host", GOAL_HARD_LOCK_CONTENT);
+  },
+  logger,
+  report: (error) => logger.app("runtime", "warn", "goal hard lock re-arm failed", { data: String(error) }),
   isQuitting: () => mainState.quitting,
 });
 
@@ -1291,6 +1316,9 @@ registerApplicationStartup({
     await goalBlockedResume.sweep();
     // Then the auto-resume retries its pending attempts on this tick.
     await goalBlockedResume.tick();
+    // The hard lock runs before the resumptions so a goal it re-armed has
+    // already spent its deadline and is not dispatched a second time.
+    await goalHardLock.tick();
     await goalResumptions.tick();
   },
   recoverGoals: goalRecovery.sweep,

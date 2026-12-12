@@ -309,6 +309,13 @@ export const IPC = {
     goalsKeepAliveGet: "pi-desktop/goals/keepAlive/get",
     goalsKeepAliveSet: "pi-desktop/goals/keepAlive/set",
     /**
+     * The session's hard lock: the endless re-arm loop that keeps a Goal run
+     * alive whatever the agent does to it. Same owner and storage as the
+     * keep-alive flag above, and it implies that flag.
+     */
+    goalsHardLockGet: "pi-desktop/goals/hardLock/get",
+    goalsHardLockSet: "pi-desktop/goals/hardLock/set",
+    /**
      * List every paired remote `pi-host` this desktop knows, redacted so no
      * device token reaches the renderer. See ADR 0286 (R2b pairing UX).
      */

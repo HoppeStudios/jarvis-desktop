@@ -989,6 +989,7 @@ export const tr = {
       lastError: "Son hata: {{message}}",
       pause: "Duraklat",
       keepAliveTooltip: "Sürdür: bu hedefi hiç duraklatma",
+      hardLockTooltip: "Sabit kilit: ajan ne raporlarsa rapor etsin, bu hedef çalışmaya devam eder",
       resume: "Sürdür",
       stop: "Durdur",
       stopConfirm: "Bu çalışma durdurulsun mu? Sohbet önceki moduna döner.",

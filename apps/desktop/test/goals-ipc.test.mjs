@@ -34,6 +34,8 @@ function goals(hostStub, options = {}) {
     setStatus: (request) => handlers.get(IPC.invoke.goalsSetStatus)(request),
     getKeepAlive: (sessionId) => handlers.get(IPC.invoke.goalsKeepAliveGet)(sessionId),
     setKeepAlive: (request) => handlers.get(IPC.invoke.goalsKeepAliveSet)(request),
+    getHardLock: (sessionId) => handlers.get(IPC.invoke.goalsHardLockGet)(sessionId),
+    setHardLock: (request) => handlers.get(IPC.invoke.goalsHardLockSet)(request),
   };
 }
 
@@ -159,17 +161,57 @@ test("a resumed goal the restore cannot run is reported, not invented", async ()
   assert.equal(hostStub.calls.some((call) => call.method === "goals.setNextDue"), false);
 });
 
-/** The keep-alive toggle reads and writes Electron main's own flag. */
+/** The keep-alive flag and the hard lock both live in Electron main's store. */
 function keepAliveStore(initial = new Map()) {
   const enabled = new Map(initial);
+  const hardLocked = new Map(initial);
   return {
-    isEnabled: (sessionId) => enabled.get(sessionId) === true,
+    isEnabled: (sessionId) => enabled.get(sessionId) === true || hardLocked.get(sessionId) === true,
+    isHardLocked: (sessionId) => hardLocked.get(sessionId) === true,
     setEnabled: (sessionId, value) => {
       enabled.set(sessionId, value);
       return value;
     },
+    setHardLocked: (sessionId, value) => {
+      hardLocked.set(sessionId, value);
+      if (value) enabled.set(sessionId, true);
+      return value;
+    },
   };
 }
+
+test("the goal bar can read and toggle the hard lock", async () => {
+  const store = keepAliveStore();
+  const { getHardLock, setHardLock, getKeepAlive } = goals(host({}), { keepAlive: store });
+
+  assert.deepEqual(await getHardLock("s1"), { sessionId: "s1", enabled: false });
+  assert.deepEqual(await setHardLock({ sessionId: "s1", enabled: true }), {
+    sessionId: "s1",
+    enabled: true,
+  });
+  assert.deepEqual(await getHardLock("s1"), { sessionId: "s1", enabled: true });
+  assert.equal(
+    (await getKeepAlive("s1")).enabled,
+    true,
+    "a locked goal is kept alive too: the lock implies the flag",
+  );
+});
+
+test("the hard lock rejects a request it cannot express", async () => {
+  const { setHardLock } = goals(host({}), { keepAlive: keepAliveStore() });
+
+  await assert.rejects(() => setHardLock({ sessionId: "s1", enabled: "yes" }));
+});
+
+test("without a store the hard lock answers off", async () => {
+  const { getHardLock, setHardLock } = goals(host({}));
+
+  assert.deepEqual(await getHardLock("s1"), { sessionId: "s1", enabled: false });
+  assert.deepEqual(await setHardLock({ sessionId: "s1", enabled: true }), {
+    sessionId: "s1",
+    enabled: false,
+  });
+});
 
 test("the goal bar can read and toggle the keep-alive flag", async () => {
   const store = keepAliveStore();

@@ -184,4 +184,17 @@ export function registerGoalsIpc({ registrar, getHost, restore, report, keepAliv
     const enabled = keepAlive?.setEnabled(id, request.enabled) ?? false;
     return { sessionId: id, enabled };
   });
+  // The goal bar's hard lock: the second toggle, next to keep-alive. It implies
+  // the flag and arms the endless re-arm loop, so it answers the same shape.
+  registrar.handle(IPC.invoke.goalsHardLockGet, async (sessionId: unknown) => {
+    const id = sessionIdArg(sessionId);
+    return { sessionId: id, enabled: keepAlive?.isHardLocked(id) ?? false };
+  });
+  registrar.handle(IPC.invoke.goalsHardLockSet, async (value: unknown) => {
+    const request = record(value);
+    const id = sessionIdArg(request.sessionId);
+    if (typeof request.enabled !== "boolean") throw invalid("enabled is invalid");
+    const enabled = keepAlive?.setHardLocked(id, request.enabled) ?? false;
+    return { sessionId: id, enabled };
+  });
 }
