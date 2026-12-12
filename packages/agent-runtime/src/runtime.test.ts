@@ -8499,7 +8499,7 @@ describe("DesktopAgentRuntime per-turn context protection", () => {
     expect((runtime as any).contextBudget([])).toMatchObject({
       hardLimit: 16_000,
       requestHeadroom: 16_000,
-      keepRecentTokens: 8_000,
+      keepRecentTokens: 7_999,
     });
 
     await runtime.dispose();

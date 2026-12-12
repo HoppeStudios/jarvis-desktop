@@ -21,7 +21,7 @@ try {
     define: { "process.env.NODE_ENV": '"production"', "import.meta.env.DEV": "false" },
     loader: { ".css": "empty", ".gif": "dataurl", ".png": "dataurl" },
     plugins: [{ name: "fixture-vite-url", setup(builder) {
-      builder.onResolve({ filter: /\?url$/ }, ({ path }) => ({ path, namespace: "fixture-url" }));
+      builder.onResolve({ filter: /\?url(?:&no-inline)?$/ }, ({ path }) => ({ path, namespace: "fixture-url" }));
       builder.onLoad({ filter: /.*/, namespace: "fixture-url" }, ({ path }) => ({ contents: `export default ${JSON.stringify(path)};`, loader: "js" }));
     } }],
     alias: {

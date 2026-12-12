@@ -6,6 +6,7 @@ import { createReadStream } from "node:fs";
 import { cp, lstat, mkdtemp, readFile, readdir, readlink, rm, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { verifyLocalChatOwnership } from "./verify-local-chat-ownership.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -51,6 +52,7 @@ try {
   }
   await visit(temporary);
   await asar.createPackageFromStreams(candidate, streams);
+  verifyLocalChatOwnership(candidate);
   // Unpacked native payloads are unchanged and are already in the installation.
   for (const name of unpacked) {
     assert.equal(hash(await readFile(join(candidate + ".unpacked", name))),

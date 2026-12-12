@@ -1,6 +1,11 @@
-# Jarvis native computer interface and approximate chat lookup
+# ADR: Jarvis native computer interface and approximate chat lookup
 
-Status: Implementation candidate
+- Status: Implementation candidate
+
+## Context
+
+Jarvis requests must retain existing chat ownership and the actual tool and
+provider boundaries while using the native interfaces described below.
 
 Explicit workspace chat creation is work for the connected coordinator Agent,
 which already has the native project/session MCP operations. A bound Live

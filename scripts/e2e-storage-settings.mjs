@@ -16,7 +16,7 @@ try {
     outfile: join(temp, "renderer.js"), bundle: true, platform: "browser", format: "esm", jsx: "automatic",
     define: { "process.env.NODE_ENV": '"production"', "import.meta.env.DEV": "false" },
     plugins: [{ name: "fixture-url-assets", setup(builder) {
-      builder.onResolve({ filter: /\?url$/ }, (args) => ({ path: resolve(dirname(args.importer), args.path.slice(0, -4)), namespace: "fixture-url" }));
+      builder.onResolve({ filter: /\?url(?:&no-inline)?$/ }, (args) => ({ path: resolve(dirname(args.importer), args.path.replace(/\?url(?:&no-inline)?$/, "")), namespace: "fixture-url" }));
       builder.onLoad({ filter: /.*/, namespace: "fixture-url" }, async ({ path }) => {
         const name = basename(path);
         await cp(path, join(temp, name));

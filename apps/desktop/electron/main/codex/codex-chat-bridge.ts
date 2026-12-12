@@ -3,7 +3,6 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
-import { spawn } from "node:child_process";
 import { nativeJsonRpcWebSocketTransport, type ClientTransport } from "@pi-desktop/racp";
 import { IPC, type AgentEvent, type SessionDetail, type SessionSummary, type SessionThinkingLevel, type UiMessage,
   type ToolPermissionRequest, type AskToolRequest } from "@pi-desktop/shared";
@@ -88,7 +87,6 @@ export class CodexChatBridge implements RemoteBackend {
   private admissions = new Set<string>();
   private aliases = new Map<string, { threadId?: string; session: SessionSummary }>();
   private bindings = new Map<string, string>();
-  private linking = new Map<string, Promise<string>>();
   private allListed = false;
   private nextHistoryCursor = 2 ** 47;
   private historyCursors = new Map<number, { threadId: string; cursor: string }>();
@@ -101,6 +99,8 @@ export class CodexChatBridge implements RemoteBackend {
   ownsPiSession(id: string): boolean { return this.aliases.has(id); }
 
   registerPiSession(session: SessionSummary): void {
+    // Sharing Codex chats does not transfer ownership of unlinked local chats.
+    if (!this.bindings.has(session.id)) return;
     if (!this.enabled || session.readOnlyReason || session.capabilities?.canPrompt === false || session.source === "remote" || session.source === "codex" || session.scheduledRun || this.options.isPiSessionBusy?.(session.id)) return;
     // Voice coordinators retain their selected Pi Live runtime and account.
     if (session.projectPath?.replaceAll("\\", "/").endsWith("/.pi-desktop/jarvis/workspace")) return;
@@ -119,6 +119,8 @@ export class CodexChatBridge implements RemoteBackend {
     try { config = JSON.parse(await readFile(join(this.runtime, "bridge.json"), "utf8")); }
     catch { return; }
     if (config.syncEnabled !== true || this.options.isPiSessionBusy?.(id)) return;
+    await this.loadBindings();
+    if (!this.bindings.has(id)) return;
     this.enabled = true;
     const detail = await this.options.readPiSession(id);
     if (detail?.session) this.registerPiSession(detail.session);
@@ -136,6 +138,7 @@ export class CodexChatBridge implements RemoteBackend {
       const config = JSON.parse(await readFile(join(this.runtime, "bridge.json"), "utf8"));
       if (config.schemaVersion !== 1 || config.syncEnabled !== true) return;
     } catch { return; }
+    await this.loadBindings();
     this.enabled = true;
     void this.refresh().catch(() => undefined);
     this.timer = setInterval(() => void this.refresh().catch(() => undefined), 2500);
@@ -228,17 +231,22 @@ export class CodexChatBridge implements RemoteBackend {
       await this.request("initialize", { clientInfo: { name: "pi-desktop-shared-chat", version: "1.0.0" },
         capabilities: { experimentalApi: true } });
       transport.send(JSON.stringify({ method: "initialized", params: {} }));
-      try {
-        const registry = JSON.parse(await readFile(join(this.runtime, "links.json"), "utf8"));
-        for (const record of Object.values(registry.links ?? {}) as Native[]) {
-          if (record.state === "linked" && record.origin?.kind === "pi-desktop") {
-            this.bindings.set(record.origin.sessionId, record.threadId);
-            if (this.aliases.has(record.origin.sessionId)) this.aliases.get(record.origin.sessionId)!.threadId = record.threadId;
-          }
-        }
-      } catch { /* No migrations have been performed yet. */ }
+      await this.loadBindings();
     } catch (error) { transport.close(); this.transport = null; throw error; }
     for (const id of this.messages.keys()) await this.subscribe(id);
+  }
+
+  private async loadBindings(): Promise<void> {
+    try {
+      const registry = JSON.parse(await readFile(join(this.runtime, "links.json"), "utf8"));
+      for (const record of Object.values(registry.links ?? {}) as Native[]) {
+        if (record.state === "linked" && record.origin?.kind === "pi-desktop" &&
+            typeof record.origin.sessionId === "string" && typeof record.threadId === "string") {
+          this.bindings.set(record.origin.sessionId, record.threadId);
+          if (this.aliases.has(record.origin.sessionId)) this.aliases.get(record.origin.sessionId)!.threadId = record.threadId;
+        }
+      }
+    } catch { /* Unlinked local chats retain their native Pi owner. */ }
   }
 
   private request(method: string, params: Native = {}): Promise<any> {
@@ -421,45 +429,7 @@ export class CodexChatBridge implements RemoteBackend {
   private async threadForPi(id: string): Promise<string> {
     const existing = this.aliases.get(id);
     if (existing?.threadId) return existing.threadId;
-    const pending = this.linking.get(id);
-    if (pending) return pending;
-    const task = (async () => {
-      const detail = await this.options.readPiSession?.(id);
-      if (!detail?.session || !this.aliases.has(id)) throw unavailable("Pi history could not be read safely");
-      if (this.options.isPiSessionBusy?.(id) || detail.session.readOnlyReason ||
-        detail.session.capabilities?.canPrompt === false || detail.session.scheduledRun) {
-        throw unavailable("Pi still owns active or protected work in this chat; linking is deferred");
-      }
-      const configPath = join(this.runtime, "bridge.json");
-      const config = JSON.parse(await readFile(configPath, "utf8"));
-      if (config.syncEnabled !== true || !config.pythonExecutable || !config.pythonLibrary) throw unavailable();
-      const value = await new Promise<Native>((resolveResult, reject) => {
-        const child = spawn(config.pythonExecutable, ["-m", "codex_pi_sync.import_cli", "--bridge-config", configPath],
-          { windowsHide: true, env: { ...process.env, PYTHONPATH: config.pythonLibrary }, stdio: ["pipe", "pipe", "ignore"] });
-        let output = "";
-        const timer = setTimeout(() => { child.kill(); reject(unavailable("Pi history linking timed out; it was not retried")); }, 120_000);
-        child.stdout.on("data", data => { if (output.length < 64_000) output += data.toString(); });
-        child.on("error", () => { clearTimeout(timer); reject(unavailable()); });
-        child.on("close", code => {
-          clearTimeout(timer);
-          if (code !== 0) { reject(unavailable("Pi history linking is incomplete; its original history is preserved")); return; }
-          try { resolveResult(JSON.parse(output)); } catch { reject(unavailable()); }
-        });
-        child.stdin.on("error", () => undefined);
-        child.stdin.end(JSON.stringify({ origin: { kind: "pi-desktop", sessionId: id },
-          session: detail.session, messages: detail.session.messages }));
-      });
-      if (value.origin?.kind !== "pi-desktop" || value.origin.sessionId !== id || value.state !== "linked" ||
-        typeof value.threadId !== "string" || !/^[a-f0-9-]{36}$/i.test(value.threadId)) throw unavailable();
-      this.aliases.get(id)!.threadId = value.threadId;
-      this.bindings.set(id, value.threadId);
-      this.options.router.registerBackend(makeRemoteSessionId(HOST, value.threadId), this);
-      await this.subscribe(value.threadId);
-      this.options.emit(IPC.event.sessionsChanged, { reason: "codex.linked", sessionId: id });
-      return value.threadId;
-    })();
-    this.linking.set(id, task);
-    try { return await task; } finally { if (this.linking.get(id) === task) this.linking.delete(id); }
+    throw unsupported();
   }
 
   /** Read only an already-bound latest terminal result, without creating links. */

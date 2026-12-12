@@ -22,8 +22,8 @@ try {
     alias: { react: join(root, "apps/desktop/node_modules/react"),
       "react-dom": join(root, "apps/desktop/node_modules/react-dom") },
     plugins: [{ name: "url-assets", setup(build) {
-      build.onResolve({ filter: /\?url$/ }, ({ path, resolveDir }) => ({
-        path: join(resolveDir, path.slice(0, -4)), namespace: "url-asset",
+      build.onResolve({ filter: /\?url(?:&no-inline)?$/ }, ({ path, resolveDir }) => ({
+        path: join(resolveDir, path.replace(/\?url(?:&no-inline)?$/, "")), namespace: "url-asset",
       }));
       build.onLoad({ filter: /.*/, namespace: "url-asset" }, async ({ path }) => ({
         contents: await readFile(path), loader: "file",

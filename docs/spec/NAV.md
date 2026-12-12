@@ -116,5 +116,10 @@
 - [decisions-log.md](08-meta/decisions-log.md)
 - [open-questions.md](08-meta/open-questions.md)
 
+## Maintained integrations
+- [Shared Codex chat routing](03-runtime/codex-shared-chat-routing.md)
+- [Jarvis computer interface](06-delivery/jarvis-computer-interface.md)
+- [Jarvis spoken command capture](06-delivery/jarvis-spoken-command-capture.md)
+
 ## ADR
 - [../adr/README.md](../adr/README.md)
