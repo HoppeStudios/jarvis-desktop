@@ -61,6 +61,7 @@ function buildHarness({ hostCall, sidecarCall }) {
     "../services/session-collaboration": {},
     "../bootstrap/remote-hosts.js": { getActiveRemoteHostsBoot: () => null },
     "../jarvis/execution-policy": jarvisExecutionPolicy,
+    "../codex/codex-chat-bridge": { getCodexChatBridge: () => null },
     "../services/session-search": {
       searchSessionsAcrossSources: async () => ({ hits: [], nextOffset: null }),
     },

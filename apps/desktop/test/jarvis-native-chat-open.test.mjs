@@ -6,10 +6,11 @@ const {CodexChatBridge}=await import("../electron/main/codex/codex-chat-bridge.t
 const {IPC}=await import("@pi-desktop/shared");
 const {createMcpControlController,mcpControlRendererEvent}=await import("../electron/main/mcp-control.ts");
 const {findSessionMetadata}=await import("../electron/main/mcp-session-find.ts");
+const projectPath = process.platform === "win32" ? "C:/Research" : "/Research";
 
 function fixture(alias=false){
  const bridge=new CodexChatBridge({router:{},emit:()=>{}});bridge.ensure=async()=>{};
- const thread={id:"native-thread",name:"Jednoduchý protokol",cwd:"C:/Research",createdAt:1,updatedAt:2};
+ const thread={id:"native-thread",name:"Jednoduchý protokol",cwd:projectPath,createdAt:1,updatedAt:2};
  bridge.threads.set(thread.id,thread);bridge.subscribe=async id=>{assert.equal(id,thread.id);return thread};
  if(alias)bridge.aliases.set("pi-view",{threadId:thread.id,session:{projectPath:"C:/Research"}});
  const requests=[];bridge.request=async(method,params)=>{
@@ -26,7 +27,7 @@ test("opening an original native chat returns the normal bounded detail that dri
  const id="remote:codex-shared:native-thread";
  const opened=await controller.invoke({operation:"session/open",args:[id]});
  assert.equal(opened.session.id,id);assert.equal(opened.requestedSessionId,id);assert.deepEqual(opened.session.messages,[]);
- assert.equal(events[0].selectSessionId,id);assert.equal(events[0].projectPath,"C:/Research");assert.equal(requests.length,1);
+ assert.equal(events[0].selectSessionId,id);assert.equal(events[0].projectPath,projectPath);assert.equal(requests.length,1);
  assert.deepEqual(opened.session.nativeOwner,{hostKey:"codex-shared",sessionId:"native-thread",viewId:id});
 });
 
