@@ -70,3 +70,31 @@ test("invalid create input fails before catalog lookup or Host mutation", async 
     await assert.rejects(() => handlers.get(IPC.invoke.sessionCreate)(input), { errorCode: ErrorCodes.INVALID_ARGUMENT });
   }
 });
+
+test("the configuration IPC forwards Qwen and Astra selections with Jarvis enabled", async () => {
+  const handlers = new Map();
+  const calls = [];
+  let saved = { id: "local-session", mode: "agent", providerId: "openai", modelId: "gpt-6.1-sol" };
+  const host = { async call(method, input) {
+    assert.equal(method, "session.configure");
+    calls.push(input);
+    saved = { ...saved, ...input };
+    return { session: saved };
+  } };
+  module.exports.registerSessionIpc({
+    registrar: { handle: (channel, handler) => handlers.set(channel, handler) },
+    getHost: () => host, getSidecar: () => null,
+    logger: { app() {} }, plugins: { broadcastEvent() {} },
+    sessionCapabilityContext: async () => ({ providers: [], defaults: { jarvisEnabled: true } }),
+    enrichSession: session => session,
+    modeCatalog: { snapshotFor: async () => undefined },
+  });
+  for (const [providerId, modelId] of [["basalt", "Qwen4-35B-A3B"], ["openai", "gpt-6.2-astra"]]) {
+    const result = await handlers.get(IPC.invoke.sessionConfigure)("local-session", {
+      mode: "agent", providerId, modelId, thinkingLevel: "medium",
+    });
+    assert.equal(calls.at(-1).modelId, modelId);
+    assert.equal(result.session.modelId, modelId);
+    assert.equal(result.session.providerId, providerId);
+  }
+});
