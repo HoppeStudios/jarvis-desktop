@@ -6,13 +6,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 register(pathToFileURL(join(root, "apps/desktop/test/helpers/ts-import-hooks.mjs")));
 const { IPC } = await import("@pi-desktop/shared");
 const { nativeJsonRpcWebSocketTransport } = await import("@pi-desktop/racp");
 const { CodexChatBridge } = await import("../apps/desktop/electron/main/codex/codex-chat-bridge.ts");
-const { createBackendRouter, makeRemoteSessionId } = await import("../apps/desktop/electron/main/remote/backend-router.ts");
+const { createBackendRouter, makeRemoteSessionId, ROUTE_LOCAL } = await import("../apps/desktop/electron/main/remote/backend-router.ts");
 
 const runtime = process.env.CODEX_PI_SYNC_RUNTIME;
 assert(runtime, "Explicit isolated runtime is required");
@@ -92,9 +93,20 @@ try {
   assert(notices.some(notice => notice.method === "turn/completed" && notice.params.turn.id === next.turnId), "Codex observed Pi's turn");
 
   bridge.registerPiSession(original);
-  sourceBusy = true;
-  await assert.rejects(() => bridge.invoke(IPC.invoke.sessionGet, [{ id: piId }]), /linking is deferred/);
-  sourceBusy = false;
+  assert.equal(bridge.ownsPiSession(piId), false, "Unlinked Qwen/local chats retain Pi ownership");
+  await bridge.prepareCall(IPC.invoke.sessionGet, [{ id: piId }]);
+  assert.equal(bridge.ownsPiSession(piId), false, "Opening local history does not start a migration");
+  const localRoute = await router.route(IPC.invoke.sessionGet, [{ id: piId }]);
+  assert.equal(localRoute, ROUTE_LOCAL);
+  // Migration is an explicit importer operation, separate from browsing chats.
+  const imported = spawnSync(config.pythonExecutable, ["-m", "codex_pi_sync.import_cli", "--bridge-config", join(runtime, "bridge.json")], {
+    windowsHide: true, encoding: "utf8", timeout: 30_000,
+    env: { ...process.env, PYTHONPATH: config.pythonLibrary },
+    input: JSON.stringify({ origin: { kind: "pi-desktop", sessionId: piId }, session: original, messages: original.messages }),
+  });
+  assert.equal(imported.status, 0, imported.stderr);
+  await bridge.prepareCall(IPC.invoke.sessionGet, [{ id: piId }]);
+  assert.equal(bridge.ownsPiSession(piId), true, "Explicitly linked histories still route to Codex");
   const routed = await router.route(IPC.invoke.sessionGet, [{ id: piId }]);
   assert.equal(routed.remote, true);
   assert.equal(routed.value.session.id, piId, "The actual Pi sidebar identity is retained");
