@@ -5,6 +5,13 @@ native service, browser and Windows tools; no extra wake phrase is required whil
 connected. Tool routing must preserve current browser profiles, Windows isolation,
 account/voice, active work, drafts, actual user input and enforced permissions.
 
+Enabling Jarvis must not pin ordinary session creation or configuration to one
+model. Explicit provider/model choices remain paired and authoritative. A change
+to Qwen, Astra or another configured chat model must persist through the normal
+session configuration API. Omitting a model during a mode or effort change must
+leave the existing model untouched. Jarvis defaults may still supply initial
+effort and Fast preferences without substituting a model.
+
 `session/find` accepts exactly one query object: query (2–200 normalized characters,
 at most 24 words), optional includeArchived boolean, project substring (up to 300
 characters), optional `owner: codex` and limit 1–8. Native Codex owner scope uses
