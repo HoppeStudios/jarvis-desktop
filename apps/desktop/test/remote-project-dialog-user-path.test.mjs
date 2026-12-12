@@ -186,7 +186,7 @@ test("remote host page opens a preselected remote project and creates a local pr
     await build({
       stdin: { contents: fixture, resolveDir: join(root, "scripts/e2e"), loader: "tsx" },
       plugins: [{ name: "vite-url-assets", setup(plugin) {
-        plugin.onResolve({ filter: /\?url$/ }, ({ path }) => ({ path, namespace: "url-asset" }));
+        plugin.onResolve({ filter: /\?url(?:&no-inline)?$/ }, ({ path }) => ({ path, namespace: "url-asset" }));
         plugin.onLoad({ filter: /.*/, namespace: "url-asset" }, () => ({ contents: 'export default "fixture-asset";', loader: "js" }));
       } }],
       loader: { ".css": "empty", ".png": "dataurl", ".gif": "dataurl" },

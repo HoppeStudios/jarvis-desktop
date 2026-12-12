@@ -23,7 +23,7 @@ test('session context: native and contributed navigation, layout, focus and sess
       // The profiling client runs the header Profiler that counts its commits.
       alias:{'@pi-desktop/shared':join(root,'packages/shared/src/index.ts'),'react-dom/client':'react-dom/profiling'},
       plugins:[{ name:'url-assets', setup(b) {
-        b.onResolve({filter:/\?url$/}, args=>({path:join(args.resolveDir,args.path.slice(0,-4)),namespace:'url-asset'}));
+        b.onResolve({filter:/\?url(?:&no-inline)?$/}, args=>({path:join(args.resolveDir,args.path.replace(/\?url(?:&no-inline)?$/, "")),namespace:'url-asset'}));
         b.onLoad({filter:/.*/,namespace:'url-asset'}, async args=>({contents:await readFile(args.path),loader:'file'}));
       } }],
       loader:{'.png':'dataurl','.gif':'dataurl','.svg':'dataurl','.woff':'file','.woff2':'file','.ttf':'file'},
