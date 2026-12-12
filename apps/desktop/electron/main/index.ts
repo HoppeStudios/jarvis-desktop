@@ -75,6 +75,7 @@ import { createEventPersistence } from "./runtime/event-persistence";
 import { createPlanRuntime } from "./runtime/plans";
 import { createModeServices } from "./runtime/mode-services";
 import { GOAL_RESUME_CONTENT, createGoalResumptions } from "./runtime/goal-resumptions";
+import { GOAL_BLOCKED_RESUME_CONTENT, createGoalBlockedResume } from "./runtime/goal-blocked-resume";
 import { createGoalRecovery, type GoalRestoreHook } from "./runtime/goal-recovery";
 import { GOAL_RESTORE_CONTENT, restoreGoalRun } from "./runtime/goal-restore";
 import { createGoalKeepAlive } from "./runtime/goal-keepalive";
@@ -743,6 +744,28 @@ const goalKeepAlive = createGoalKeepAlive({
     logger.app("runtime", "warn", message, { ...(data ? { data } : {}) }),
 });
 
+/**
+ * Keep-alive auto-resume for blocked Goal runs: with the session's "never
+ * pause this goal" flag on, a run that parks itself `waiting`/`blocked` is
+ * resumed automatically, at most once per distinct blocker occurrence. The
+ * Host's `modes.changed` push is the trigger for the blockers that happen
+ * while the app runs; the runner's tick retries the attempts a retriable
+ * dispatch failure left pending.
+ */
+const goalBlockedResume = createGoalBlockedResume({
+  getHost,
+  keepAlive: goalKeepAlive.isEnabled,
+  keepAliveSessions: goalKeepAlive.sessions,
+  startContinuation: async (sessionId) => {
+    const bridge = mainState.agentHostBridge;
+    if (!bridge) throw Object.assign(new Error("Agent Host unavailable"), { errorCode: "AGENT_UNAVAILABLE" });
+    return bridge.startModeContinuation(sessionId, "host", GOAL_BLOCKED_RESUME_CONTENT);
+  },
+  logger,
+  report: (error) => logger.app("runtime", "warn", "goal blocked auto-resume failed", { data: String(error) }),
+  isQuitting: () => mainState.quitting,
+});
+
 const modeServices = createModeServices({
   getHost,
   getAgentHostBridge: () => mainState.agentHostBridge,
@@ -904,6 +927,9 @@ const { startHost } = createHostRuntime({
   pluginActiveInProject,
   sendToRenderer,
   settleModeReturn: (sessionId, run) => modeServices.runs.settleReturn(sessionId, run),
+  onModesChanged: (sessionId, run) => {
+    void goalBlockedResume.observe(sessionId, run);
+  },
   emitAgentEvent,
   togglePluginLauncher,
   finishTurn,
@@ -1259,7 +1285,14 @@ registerApplicationStartup({
   registerIpc,
   bootBackends,
   planUiProbe,
-  resumeDueGoals: goalResumptions.tick,
+  resumeDueGoals: async () => {
+    // The startup sweep catches the runs that were already blocked when the
+    // app started and so never earned a `modes.changed` push; it runs once.
+    await goalBlockedResume.sweep();
+    // Then the auto-resume retries its pending attempts on this tick.
+    await goalBlockedResume.tick();
+    await goalResumptions.tick();
+  },
   recoverGoals: goalRecovery.sweep,
   watchGoals: goalRecovery.sweep,
   applyApplicationMenuSettings,
