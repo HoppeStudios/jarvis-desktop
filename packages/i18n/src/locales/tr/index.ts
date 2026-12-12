@@ -988,6 +988,7 @@ export const tr = {
       elapsed: "Geçen süre {{duration}}",
       lastError: "Son hata: {{message}}",
       pause: "Duraklat",
+      keepAliveTooltip: "Sürdür: bu hedefi hiç duraklatma",
       resume: "Sürdür",
       stop: "Durdur",
       stopConfirm: "Bu çalışma durdurulsun mu? Sohbet önceki moduna döner.",

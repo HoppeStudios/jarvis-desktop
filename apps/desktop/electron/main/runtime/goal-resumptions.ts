@@ -57,6 +57,19 @@ function failure(code: string, message: string): Error {
   return Object.assign(new Error(message), { errorCode: code });
 }
 
+/**
+ * The one failure keep-alive may not override: a run that spent its turn
+ * budget cannot continue at all, whatever the user asked for.
+ */
+function budgetExhausted(): Error {
+  return Object.assign(failure("MODE_RUN_CLOSED", "the goal run spent its turn budget"), { budgetExhausted: true });
+}
+
+function spentBudget(error: unknown): boolean {
+  return typeof error === "object" && error !== null
+    && (error as { budgetExhausted?: unknown }).budgetExhausted === true;
+}
+
 function errorCode(error: unknown): string | undefined {
   if (typeof error !== "object" || error === null) return undefined;
   const data = (error as { data?: unknown }).data;
@@ -79,6 +92,11 @@ export function createGoalResumptions(options: {
    * a goal that lost its run is left for the user.
    */
   restore?: GoalRestoreHook;
+  /**
+   * Whether the user asked this session's goal never to be paused. Without it
+   * the goal pauses like it always has.
+   */
+  keepAlive?: (sessionId: string) => boolean;
   report: (error: unknown) => void;
   isQuitting: () => boolean;
 }): GoalResumptions {
@@ -117,7 +135,7 @@ export function createGoalResumptions(options: {
     }
     if (run.activeTurnId) throw failure("MODE_CLAIM_REJECTED", "the goal run is busy");
     if (run.state === "budget_exhausted") {
-      throw failure("MODE_RUN_CLOSED", "the goal run spent its turn budget");
+      throw budgetExhausted();
     }
     if (run.state === "paused") {
       // Resume through the Host's own control semantics, then dispatch; the
@@ -162,6 +180,19 @@ export function createGoalResumptions(options: {
           if (RETRIABLE_ERRORS.has(code) || (!PERMANENT_ERRORS.has(code) && attempts < UNKNOWN_ERROR_ATTEMPTS)) {
             // A retriable failure keeps the deadline and is backfilled to now
             // so an old deadline does not depend on the due-list threshold.
+            await host
+              .call("goals.setNextDue", { sessionId: goal.sessionId, nextDueAt: Date.now() })
+              .catch(options.report);
+          } else if (options.keepAlive?.(goal.sessionId) && !spentBudget(error)) {
+            // The user asked this goal to keep running, so nothing pauses it:
+            // the deadline is backfilled so the next tick continues the goal
+            // again, and the counter is cleared so an attempt made while the
+            // flag was off cannot cut this one short. A spent budget is the
+            // only exception — there is nothing left to continue.
+            failures.delete(goal.sessionId);
+            options.report(
+              new Error(`the goal was kept running instead of paused: ${code || "unrecognised failure"}`),
+            );
             await host
               .call("goals.setNextDue", { sessionId: goal.sessionId, nextDueAt: Date.now() })
               .catch(options.report);

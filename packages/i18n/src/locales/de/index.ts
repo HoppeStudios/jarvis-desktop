@@ -981,6 +981,7 @@ export const de = {
       "elapsed": "Dauer {{duration}}",
       "lastError": "Letzter Fehler: {{message}}",
       "pause": "Pausieren",
+      "keepAliveTooltip": "Weiterlaufen: dieses Ziel nie pausieren",
       "resume": "Fortsetzen",
       "stop": "Stoppen",
       "stopConfirm": "Diesen Lauf stoppen? Der Chat kehrt zu seinem vorherigen Modus zurück.",

@@ -15,6 +15,11 @@ type Host = { call<T = unknown>(method: string, params?: unknown): Promise<T> };
 export type GoalLandingDeps = {
   getHost: () => Host | null;
   logger: { app: (...args: any[]) => void };
+  /**
+   * Whether the user asked this session's goal never to be paused. A Stop
+   * then ends its run and leaves the goal for the tick to continue.
+   */
+  keepAlive?: (sessionId: string) => boolean;
 };
 
 export type GoalLandingInput = {
@@ -171,6 +176,14 @@ export async function pauseGoalAfterStop(
     if (run && run.id !== stopped.id) return null;
     const { goal } = await host.call<GoalResult>("goals.get", { sessionId: input.sessionId });
     if (!goal || goal.status !== "active") return goal ?? null;
+    // The user asked this goal to keep running: Stop ends this run, but the
+    // goal stays active so the tick restores a run and continues it.
+    if (deps.keepAlive?.(input.sessionId)) {
+      deps.logger.app("session", "info", "the stopped goal run kept the session goal active", {
+        sessionId: input.sessionId,
+      });
+      return goal;
+    }
     const { goal: paused } = await host.call<GoalResult>("goals.setStatus", {
       sessionId: goal.sessionId,
       status: "paused",

@@ -77,6 +77,7 @@ import { createModeServices } from "./runtime/mode-services";
 import { GOAL_RESUME_CONTENT, createGoalResumptions } from "./runtime/goal-resumptions";
 import { createGoalRecovery, type GoalRestoreHook } from "./runtime/goal-recovery";
 import { GOAL_RESTORE_CONTENT, restoreGoalRun } from "./runtime/goal-restore";
+import { createGoalKeepAlive } from "./runtime/goal-keepalive";
 import { createRuntimeLifecycle } from "./runtime/lifecycle";
 import {
   createProviderCatalogRuntime,
@@ -734,6 +735,13 @@ const backgroundContinuations = createBackgroundContinuationCoordinator({
   isQuitting: () => mainState.quitting,
   log: (message, error) => logger.app("session", "warn", message, { data: String(error) }),
 });
+// The per-session "never pause this goal" flag lives here because host-core
+// has no field for it and is not rebuilt from this repository.
+const goalKeepAlive = createGoalKeepAlive({
+  filePath: join(dataDir, "goal-keepalive.json"),
+  report: (message, data) =>
+    logger.app("runtime", "warn", message, { ...(data ? { data } : {}) }),
+});
 
 const modeServices = createModeServices({
   getHost,
@@ -741,6 +749,7 @@ const modeServices = createModeServices({
   getSidecar,
   sendToRenderer,
   logger,
+  goalKeepAlive: goalKeepAlive.isEnabled,
   isQuitting: () => mainState.quitting,
 });
 
@@ -996,6 +1005,7 @@ const localApps: LocalAppCatalog = {
 function registerIpc() {
   return registerIpcHandlers({
     modeServices,
+    goalKeepAlive,
     restartForStorage: () => {
       shutdownState.quitConfirmed = true;
       app.relaunch({ args: [...process.argv.slice(1).filter((arg) => arg !== "--pi-managed-storage"), "--pi-managed-storage"] });
@@ -1209,6 +1219,7 @@ const goalResumptions = createGoalResumptions({
     return bridge.startModeContinuation(sessionId, "host", GOAL_RESUME_CONTENT);
   },
   report: (error) => logger.app("runtime", "warn", "goal resumption failed", { data: String(error) }),
+  keepAlive: goalKeepAlive.isEnabled,
   isQuitting: () => mainState.quitting,
 });
 

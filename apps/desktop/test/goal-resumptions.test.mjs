@@ -572,3 +572,127 @@ test("a known permanent failure pauses on the first refusal", async () => {
     sessionId: "s1", status: "paused", expectedRevision: 7,
   }, "a closed run is not worth retrying");
 });
+
+/*
+ * The goal bar's "never pause this goal" toggle. It overrides every pausing
+ * path except a spent turn budget, and it does so by leaving the goal due so
+ * the next tick continues it again with the goal prompt.
+ */
+
+function keepAliveRunner(answers, keepAlive = () => true) {
+  const reported = [];
+  const continued = [];
+  const hostStub = host(answers);
+  const runner = createGoalResumptions({
+    getHost: () => hostStub,
+    startContinuation: async (sessionId) => { continued.push(sessionId); },
+    keepAlive,
+    report: (error) => reported.push(error),
+    isQuitting: () => false,
+  });
+  return { runner, hostStub, reported, continued };
+}
+
+test("keep-alive keeps a permanently failing goal running", async () => {
+  let due = 1;
+  const { runner, hostStub, reported } = keepAliveRunner({
+    "goals.due": () => ({ goals: due === null ? [] : [{ sessionId: "s1", revision: 7 }] }),
+    "modes.get": goalRun({ state: "finished" }),
+    "goals.setNextDue": (params) => { due = params.nextDueAt; },
+    "goals.setStatus": (params) => {
+      due = null;
+      return { goal: { sessionId: params.sessionId, status: params.status } };
+    },
+  });
+
+  await runner.tick();
+  assert.deepEqual(
+    hostStub.calls.filter((call) => call.method === "goals.setStatus"),
+    [],
+    "a closed run does not pause a goal the user asked to keep running",
+  );
+  assert.ok(due > 0, "the goal stays due so the next tick continues it");
+  assert.equal(reported.length, 2);
+  assert.match(reported[1].message, /kept running instead of paused/);
+});
+
+test("keep-alive outlives the bounded unknown-error attempts", async () => {
+  let due = 1;
+  const { runner, hostStub, reported } = keepAliveRunner({
+    "goals.due": () => ({ goals: due === null ? [] : [{ sessionId: "s1", revision: 7 }] }),
+    "modes.get": goalRun(),
+    "goals.setNextDue": (params) => { due = params.nextDueAt; },
+    "goals.setStatus": (params) => {
+      due = null;
+      return { goal: { sessionId: params.sessionId, status: params.status } };
+    },
+  });
+  // The stub refuses every dispatch with a code this module never enumerated.
+  const refusing = createGoalResumptions({
+    getHost: () => hostStub,
+    startContinuation: async () => {
+      throw Object.assign(new Error("operation was refused"), {
+        errorCode: "AGENT_ADMISSION_REFUSED",
+      });
+    },
+    keepAlive: () => true,
+    report: (error) => reported.push(error),
+    isQuitting: () => false,
+  });
+  void runner;
+
+  await refusing.tick();
+  await refusing.tick();
+  await refusing.tick();
+  await refusing.tick();
+  assert.deepEqual(
+    hostStub.calls.filter((call) => call.method === "goals.setStatus"),
+    [],
+    "the attempt limit ends the guessing, not the goal",
+  );
+  assert.ok(due > 0);
+  assert.equal(
+    reported.length,
+    5,
+    "every refusal is reported, plus the one decision that kept the goal running",
+  );
+});
+
+test("a spent turn budget still pauses a kept-alive goal", async () => {
+  let due = 1;
+  const { runner, hostStub } = keepAliveRunner({
+    "goals.due": () => ({ goals: due === null ? [] : [{ sessionId: "s1", revision: 7 }] }),
+    "modes.get": goalRun({ state: "budget_exhausted" }),
+    "goals.setNextDue": (params) => { due = params.nextDueAt; },
+    "goals.setStatus": (params) => {
+      due = null;
+      return { goal: { sessionId: params.sessionId, status: params.status } };
+    },
+  });
+
+  await runner.tick();
+  assert.deepEqual(hostStub.calls.find((call) => call.method === "goals.setStatus").params, {
+    sessionId: "s1", status: "paused", expectedRevision: 7,
+  }, "there is nothing left to continue");
+});
+
+test("without the flag the same failure still pauses the goal", async () => {
+  let due = 1;
+  const { runner, hostStub } = keepAliveRunner(
+    {
+      "goals.due": () => ({ goals: due === null ? [] : [{ sessionId: "s1", revision: 7 }] }),
+      "modes.get": goalRun({ state: "finished" }),
+      "goals.setNextDue": (params) => { due = params.nextDueAt; },
+      "goals.setStatus": (params) => {
+        due = null;
+        return { goal: { sessionId: params.sessionId, status: params.status } };
+      },
+    },
+    () => false,
+  );
+
+  await runner.tick();
+  assert.deepEqual(hostStub.calls.find((call) => call.method === "goals.setStatus").params, {
+    sessionId: "s1", status: "paused", expectedRevision: 7,
+  });
+});

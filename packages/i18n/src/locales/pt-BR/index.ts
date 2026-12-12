@@ -979,6 +979,7 @@ export const ptBR = {
       elapsed: "Tempo {{duration}}",
       lastError: "Último erro: {{message}}",
       pause: "Pausar",
+      keepAliveTooltip: "Continuar ativo: nunca pausar esta meta",
       resume: "Retomar",
       stop: "Parar",
       stopConfirm: "Parar esta execução? A conversa volta ao modo anterior.",

@@ -1,4 +1,4 @@
-import { Pause, Pencil, Play, Trash2 } from "lucide-react";
+import { HeartPulse, Pause, Pencil, Play, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -9,6 +9,7 @@ import {
   type ModeUpdateRequest,
 } from "@pi-desktop/shared";
 import { Badge, Button, TooltipButton } from "../../components/ui";
+import { goalsApi } from "../goals/goals-api";
 import { useAppStore } from "../../stores/app-store";
 import { modesApi, type ModeRunControlResult } from "./modes-api";
 import { useModesStore } from "./modes-store";
@@ -72,6 +73,36 @@ export function ModeRunStatusPanel({ run }: { run: ModeRun }) {
 
   // A new revision is a new decision point: an armed Stop does not carry over.
   useEffect(() => setConfirm(null), [run.revision]);
+
+  /**
+   * The "never pause this goal" flag is Electron main's own, per session, so it
+   * is read once when the run opens rather than pushed on every goal change.
+   */
+  const [keepAlive, setKeepAlive] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void goalsApi
+      .keepAlive(run.sessionId)
+      .then((result) => {
+        if (!cancelled) setKeepAlive(result.enabled);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [run.sessionId]);
+
+  const toggleKeepAlive = async () => {
+    const next = !keepAlive;
+    setKeepAlive(next);
+    try {
+      const result = await goalsApi.setKeepAlive(run.sessionId, next);
+      setKeepAlive(result.enabled);
+    } catch (error) {
+      setKeepAlive(!next);
+      showToast(modeErrorMessage(t, error), { variant: "error" });
+    }
+  };
 
   const act = async (request: () => Promise<ModeRunControlResult>, after?: () => void) => {
     // One request per decision: a double click must not send a second one.
@@ -150,6 +181,15 @@ export function ModeRunStatusPanel({ run }: { run: ModeRun }) {
                 {t("modes.run.reject")}
               </Button>
             ) : null}
+            <TooltipButton
+              className={`icon-btn icon-btn-square mode-run-keepalive${keepAlive ? " is-on" : ""}`}
+              tooltip={t("modes.run.keepAliveTooltip")}
+              aria-pressed={keepAlive}
+              disabled={busy}
+              onClick={() => void toggleKeepAlive()}
+            >
+              <HeartPulse size={14} aria-hidden="true" />
+            </TooltipButton>
             {controls.pause ? (
               <TooltipButton className="icon-btn icon-btn-square" tooltip={t("modes.run.pause")} disabled={busy} onClick={() => void control("pause")}>
                 <Pause size={14} aria-hidden="true" />

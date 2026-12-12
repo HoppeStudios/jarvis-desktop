@@ -18,6 +18,7 @@ import {
 } from "@pi-desktop/shared";
 import type { HostProcess } from "../host-process";
 import { resumeGoalSession, type GoalRestoreHook } from "../runtime/goal-recovery";
+import type { GoalKeepAlive } from "../runtime/goal-keepalive";
 import type { IpcRegistrar } from "./types";
 
 export type GoalsIpcDependencies = {
@@ -30,6 +31,11 @@ export type GoalsIpcDependencies = {
   restore?: GoalRestoreHook;
   /** Reports a resume that could not be scheduled; never fails the resume. */
   report?: (message: string, data?: string) => void;
+  /**
+   * The session's "never pause this goal" flag. Without it the bar cannot show
+   * or change the toggle.
+   */
+  keepAlive?: GoalKeepAlive;
 };
 
 const STATUSES: readonly SessionGoalStatus[] = ["active", "paused", ...SESSION_GOAL_CLOSED_STATUSES];
@@ -131,7 +137,7 @@ export function goalSetStatusArg(value: unknown): GoalSetStatusRequest {
   };
 }
 
-export function registerGoalsIpc({ registrar, getHost, restore, report }: GoalsIpcDependencies): void {
+export function registerGoalsIpc({ registrar, getHost, restore, report, keepAlive }: GoalsIpcDependencies): void {
   const callHost = (method: string, params?: unknown) => {
     const host = getHost();
     if (!host) throw Object.assign(new Error("host unavailable"), { errorCode: "HOST_UNAVAILABLE" });
@@ -165,4 +171,17 @@ export function registerGoalsIpc({ registrar, getHost, restore, report }: GoalsI
   registrar.handle(IPC.invoke.goalsClear, async (sessionId: unknown) =>
     callHost("goals.clear", { sessionId: sessionIdArg(sessionId) }),
   );
+  // The goal bar's keep-alive toggle. host-core has no field for it, so this
+  // flag is Electron main's own and never reaches the Host.
+  registrar.handle(IPC.invoke.goalsKeepAliveGet, async (sessionId: unknown) => {
+    const id = sessionIdArg(sessionId);
+    return { sessionId: id, enabled: keepAlive?.isEnabled(id) ?? false };
+  });
+  registrar.handle(IPC.invoke.goalsKeepAliveSet, async (value: unknown) => {
+    const request = record(value);
+    const id = sessionIdArg(request.sessionId);
+    if (typeof request.enabled !== "boolean") throw invalid("enabled is invalid");
+    const enabled = keepAlive?.setEnabled(id, request.enabled) ?? false;
+    return { sessionId: id, enabled };
+  });
 }

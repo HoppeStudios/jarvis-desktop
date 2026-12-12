@@ -113,6 +113,11 @@ export const goalsApi = {
   setStatus: (request: GoalSetStatusRequest) =>
     invoke<GoalResult>(IPC.invoke.goalsSetStatus, request).then(parseGoalResult),
   clear: (sessionId: string) => invoke<GoalClearResult>(IPC.invoke.goalsClear, sessionId),
+  /** Whether this session's goal is set to keep running instead of pausing. */
+  keepAlive: (sessionId: string) =>
+    invoke<{ sessionId: string; enabled: boolean }>(IPC.invoke.goalsKeepAliveGet, sessionId),
+  setKeepAlive: (sessionId: string, enabled: boolean) =>
+    invoke<{ sessionId: string; enabled: boolean }>(IPC.invoke.goalsKeepAliveSet, { sessionId, enabled }),
   onChanged: (listener: (event: GoalChangedEvent) => void): (() => void) => {
     const bridge = window.piDesktop;
     if (!bridge?.on) return () => undefined;

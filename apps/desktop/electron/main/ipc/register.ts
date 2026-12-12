@@ -104,6 +104,8 @@ export type RegisterIpcDependencies = {
   mcpOAuth?: McpOAuthManager;
   markLifecycleDialogRendererReady: (window: BrowserWindow) => boolean;
   respondLifecycleDialog: (senderWindowId: number, requestId: unknown, choice: LifecycleDialogChoice) => boolean;
+  /** The goal bar's keep-alive flag; without it the toggle is inert. */
+  goalKeepAlive?: import("../runtime/goal-keepalive").GoalKeepAlive;
   [name: string]: any;
 };
 
@@ -394,6 +396,8 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
     // Lifting a goal out of `paused` after a Stop gives it the run that Stop
     // closed back, through the admission a user turn uses.
     restore: restoreStoppedGoalRun,
+    // The goal bar's "never pause this goal" toggle, held by main itself.
+    keepAlive: dependencies.goalKeepAlive,
     report: (message, data) =>
       logger.app("runtime", "warn", message, data === undefined ? undefined : { data }),
   });
