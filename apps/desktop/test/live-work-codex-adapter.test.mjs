@@ -6,7 +6,7 @@ import { createServer } from "vite";
 import { createProductionWorkHarness, settleUntil, WORK_INSTRUCTION, WORK_RESULT, WORK_SESSION_ID } from "./helpers/live-work-production.mjs";
 
 async function codexHarness(t) {
-  const originals = new Map(["window", "navigator", "RTCPeerConnection", "AudioContext"].map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  const originals = new Map(["window", "navigator", "RTCPeerConnection", "AudioContext", "AudioWorkletNode"].map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   t.after(() => {
     for (const [key, descriptor] of originals) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
@@ -68,7 +68,16 @@ async function codexHarness(t) {
     close() { this.connectionState = "closed"; this.dispatchEvent(new Event("connectionstatechange")); }
   }
   Object.defineProperty(globalThis, "RTCPeerConnection", { configurable: true, value: FakePeer });
+  Object.defineProperty(globalThis, "AudioWorkletNode", { configurable: true, value: class {
+    port = { postMessage() {} }; connect() {} disconnect() {}
+  } });
   Object.defineProperty(globalThis, "AudioContext", { configurable: true, value: class {
+    audioWorklet = { async addModule() {} };
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    createMediaStreamDestination() {
+      const guardedTracks = [{ enabled: false, stop() {} }];
+      return { disconnect() {}, stream: { getAudioTracks: () => guardedTracks, getTracks: () => guardedTracks } };
+    }
     state = "running"; async resume() {} async close() { this.state = "closed"; }
   } });
   const server = await createServer({

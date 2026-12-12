@@ -53,13 +53,13 @@ function smallModel(): Model<Api> {
 }
 
 /**
- * Window whose retention cap is half the hard budget (8 000) while the summary
- * prompt can still carry a brief larger than that cap times 3.5 characters.
+ * Window whose shared retention pool has room for a recent tail and a usable
+ * user-message cap, so the Unicode/ASCII cases exercise real truncation.
  */
 function retentionModel(): Model<Api> {
   return {
     ...buildProviderModel(provider),
-    contextWindow: 32_000,
+    contextWindow: 48_000,
     maxTokens: 4_096,
   };
 }
@@ -345,7 +345,7 @@ describe("prepareDelegateTurnContext", () => {
     expect(prompts).toHaveLength(1);
   });
 
-  it("compacts synchronously at the hard limit and retains the task brief of an active turn", async () => {
+  it("compacts at the hard limit with a bounded active-user continuation and full summary brief", async () => {
     const { factory, prompts } = summaryModels(() => summarySuccess("SUMMARY TEXT"));
     const outcome = await prepareDelegateTurnContext({
       messages: overflowingMessages("Read the three files."),
@@ -364,8 +364,13 @@ describe("prepareDelegateTurnContext", () => {
     expect(
       (outcome.messages[0] as { summary?: string }).summary,
     ).toContain("SUMMARY TEXT");
-    // The active turn retains the latest user message — the task brief.
-    expect(outcome.messages.at(-1)).toEqual(userMessage("Read the three files."));
+    // Tiny windows reserve only the residual pool for a carried user message.
+    const retained = outcome.messages.at(-1) as UserMessage;
+    expect(retained.role).toBe("user");
+    expect(typeof retained.content).toBe("string");
+    expect(estimateOutputCapInputTokens({ messages: [retained] })).toBeLessThanOrEqual(
+      retainedUserMessageBudget(contextBudgetLimitsFor(smallModel())),
+    );
     // The summary request covered the folded history, tool output included.
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).toContain("Read the three files.");
@@ -409,7 +414,7 @@ describe("prepareDelegateTurnContext", () => {
   });
 
   it("keeps an ASCII brief at the character ceiling when the retention cap cuts it", async () => {
-    const brief = "a".repeat(60_000);
+    const brief = "a".repeat(120_000);
     const model = retentionModel();
     const { factory } = summaryModels(() => summarySuccess("SUMMARY TEXT"));
     const outcome = await prepareDelegateTurnContext({

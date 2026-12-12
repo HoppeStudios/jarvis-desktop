@@ -72,7 +72,7 @@ try {
   const home = join(fixture, "home"), dataDir = join(fixture, "data");
   for (const path of [home, dataDir, join(home, "AppData/Local"), join(home, "AppData/Roaming")]) await mkdir(path, { recursive: true });
   const cdp = await port(), mcp = await port();
-  const { appDir } = assertDesktopBuild(root), { electronBinary } = resolveElectronBinary(root);
+  const { appDir } = assertDesktopBuild(root);
   const env = { ...process.env, USERPROFILE: home, HOME: home,
     LOCALAPPDATA: join(home, "AppData/Local"), APPDATA: join(home, "AppData/Roaming"),
     PI_CODING_AGENT_DIR: join(home, ".pi/agent"), PI_DESKTOP_DATA_DIR: dataDir,
@@ -82,7 +82,7 @@ try {
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.PI_DESKTOP_INSTALL_SETUP;
   delete env.PI_DESKTOP_PI_IMPORT_DIR;
-  let executable = electronBinary;
+  let executable;
   let launchArgs = [`--user-data-dir=${join(fixture, "profile")}`,
     `--remote-debugging-port=${cdp}`, "--remote-debugging-address=127.0.0.1", process.env.CODEX_SYNC_PI_ARCHIVE ?? "."];
   if (process.env.CODEX_SYNC_INSTALLED_PI_DIRECTORY) {
@@ -94,7 +94,7 @@ try {
     executable = join(packagedShell, "PI-Desktop.exe");
     launchArgs = launchArgs.slice(0, -1);
     delete env.PI_DESKTOP_HOST_BIN;
-  }
+  } else executable = resolveElectronBinary(root).electronBinary;
   phase = "isolated app startup";
   child = spawn(executable, launchArgs,
     { cwd: appDir, env, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });

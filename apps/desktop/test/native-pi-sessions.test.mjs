@@ -248,6 +248,7 @@ function forkHarness({ host, sidecar, activeTurns = new Map() }) {
     "../services/session-search": { localNativeProjectPaths, searchSessionsAcrossSources },
     "../bootstrap/remote-hosts.js": { getActiveRemoteHostsBoot: () => null },
     "../jarvis/execution-policy": jarvisExecutionPolicy,
+    "../codex/codex-chat-bridge": { getCodexChatBridge: () => null },
   });
   registerSessionIpc({
     registrar: { handle: (channel, handler) => handlers.set(channel, handler) },

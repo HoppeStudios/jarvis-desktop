@@ -1,6 +1,13 @@
-# Jarvis Live coordinator
+# ADR: Jarvis Live coordinator
 
-Status: Implementation candidate
+- Status: Implementation candidate
+
+## Context
+
+Live result briefings need the actual completed result while preserving call
+ownership, media controls and independent approvals.
+
+## Decision
 
 ## Completed result briefing
 

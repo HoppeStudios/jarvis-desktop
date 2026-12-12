@@ -1,7 +1,13 @@
-# Four-week inactivity archive
+# ADR: Four-week inactivity archive
+
+- Status: Implemented candidate
+
+## Context
 
 The user requested automatic archival after four weeks (28 days) without activity and
 bounded MCP chat listings. This is archival, never transcript/session deletion.
+
+## Decision
 
 The native Pi renderer applies the policy after sidebar recovery at startup and
 every ten hours while available, using a fresh inventory. Running, selected,
