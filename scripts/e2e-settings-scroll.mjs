@@ -13,8 +13,8 @@ const { build } = createRequire(join(root, "packages/agent-runtime/package.json"
 const urlAssets = {
   name: "local-url-assets",
   setup(build) {
-    build.onResolve({ filter: /\?url$/ }, ({ path, resolveDir }) => ({
-      path: join(resolveDir, path.slice(0, -4)), namespace: "local-url-asset",
+    build.onResolve({ filter: /\?url(?:&no-inline)?$/ }, ({ path, resolveDir }) => ({
+      path: join(resolveDir, path.replace(/\?url(?:&no-inline)?$/, "")), namespace: "local-url-asset",
     }));
     build.onLoad({ filter: /.*/, namespace: "local-url-asset" }, async ({ path }) => ({
       contents: await readFile(path), loader: "file",

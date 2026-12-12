@@ -10,6 +10,7 @@ import {
   contextBudgetFor,
   contextBudgetLimitsFor,
   retainedUserMessageBudget,
+  retentionPoolFor,
 } from "./context-budget.js";
 import {
   DEFAULT_CONTEXT_WINDOW,
@@ -41,13 +42,12 @@ describe("contextBudgetFor", () => {
   });
 
   it("clamps the retained tail for a small model context window", () => {
-    // A 32K window cannot spare 20% for the tail: the half-budget clamp wins,
-    // which lands exactly on the minimum rather than below it.
+    // The shared half-budget pool reserves one token for the active user.
     expect(contextBudgetLimitsFor({ contextWindow: 32_000, maxTokens: 8_000 }))
       .toEqual({
         hardLimit: 16_000,
         requestHeadroom: 16_000,
-        keepRecentTokens: 8_000,
+        keepRecentTokens: 7_999,
       });
   });
 
@@ -106,7 +106,7 @@ describe("contextBudgetFor", () => {
         COMPACTION_MAX_KEEP_RECENT_TOKENS,
       );
       // The minimum only applies while half the budget can still cover it.
-      if (budget.hardLimit * 0.5 >= COMPACTION_MIN_KEEP_RECENT_TOKENS) {
+      if (retentionPoolFor(budget) - 1 >= COMPACTION_MIN_KEEP_RECENT_TOKENS) {
         expect(budget.keepRecentTokens).toBeGreaterThanOrEqual(
           COMPACTION_MIN_KEEP_RECENT_TOKENS,
         );
@@ -136,9 +136,15 @@ describe("retainedUserMessageBudget", () => {
     );
   });
 
-  it("clamps against half of the hard limit on a small window", () => {
-    expect(retainedUserMessageBudget({ hardLimit: 16_000 })).toBe(8_000);
-    expect(retainedUserMessageBudget({ hardLimit: 2_000 })).toBe(1_000);
+  it("shares the pool with the retained tail on a small window", () => {
+    for (const contextWindow of [4_000, 16_000, 32_000, 64_000, 128_000]) {
+      const limits = contextBudgetLimitsFor({ contextWindow });
+      const userBudget = retainedUserMessageBudget(limits);
+      expect(userBudget).toBeGreaterThan(0);
+      expect(limits.keepRecentTokens + userBudget).toBeLessThanOrEqual(retentionPoolFor(limits));
+    }
+    expect(retainedUserMessageBudget({ hardLimit: 16_000 })).toBe(1);
+    expect(retainedUserMessageBudget({ hardLimit: 2_000 })).toBe(1);
   });
 
   it("stays positive when half the budget rounds to zero", () => {

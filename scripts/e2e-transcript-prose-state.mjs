@@ -54,7 +54,7 @@ window.proseProbe=async()=>{
     define: { "process.env.NODE_ENV": '"production"', "import.meta.env": '{"DEV":false,"MODE":"production"}' },
     loader: { ".css": "empty" }, alias: { react: join(root, "apps/desktop/node_modules/react"), "react-dom": join(root, "apps/desktop/node_modules/react-dom") },
     nodePaths: [join(root, "apps/desktop/node_modules")], plugins: [{ name: "assets", setup(builder) {
-      builder.onResolve({ filter: /\?url$/ }, ({ path, resolveDir }) => ({ path: join(resolveDir, path.slice(0, -4)), namespace: "asset" }));
+      builder.onResolve({ filter: /\?url(?:&no-inline)?$/ }, ({ path, resolveDir }) => ({ path: join(resolveDir, path.replace(/\?url(?:&no-inline)?$/, "")), namespace: "asset" }));
       builder.onLoad({ filter: /.*/, namespace: "asset" }, async ({ path }) => ({ contents: await readFile(path), loader: "file" }));
     } }],
   });

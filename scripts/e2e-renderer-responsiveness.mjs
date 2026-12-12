@@ -37,8 +37,8 @@ try {
     plugins: [{
       name: "local-url-assets",
       setup(build) {
-        build.onResolve({ filter: /\?url$/ }, ({ path, resolveDir }) => ({
-          path: join(resolveDir, path.slice(0, -4)),
+        build.onResolve({ filter: /\?url(?:&no-inline)?$/ }, ({ path, resolveDir }) => ({
+          path: join(resolveDir, path.replace(/\?url(?:&no-inline)?$/, "")),
           namespace: "local-url-asset",
         }));
         build.onLoad({ filter: /.*/, namespace: "local-url-asset" }, async ({ path }) => ({

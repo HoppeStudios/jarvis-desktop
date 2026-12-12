@@ -21,7 +21,7 @@ try {
       "@pi-desktop/i18n": join(root, "packages/i18n/src/index.ts"),
       react: join(root, "apps/desktop/node_modules/react"), "react-dom": join(root, "apps/desktop/node_modules/react-dom") },
     nodePaths: [join(root, "apps/desktop/node_modules")], plugins: [{ name: "assets", setup(b) {
-      b.onResolve({ filter: /\?url$/ }, ({ path, resolveDir }) => ({ path: join(resolveDir, path.slice(0, -4)), namespace: "asset" }));
+      b.onResolve({ filter: /\?url(?:&no-inline)?$/ }, ({ path, resolveDir }) => ({ path: join(resolveDir, path.replace(/\?url(?:&no-inline)?$/, "")), namespace: "asset" }));
       b.onLoad({ filter: /.*/, namespace: "asset" }, async ({ path }) => ({ contents: await readFile(path), loader: "file" }));
     } }],
   });
