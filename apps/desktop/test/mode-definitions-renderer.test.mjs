@@ -257,9 +257,12 @@ test("Goal and user modes are never shown as Plan-style planning and keep their 
   }
   // A legacy Goal proposal still awaiting approval stays resolvable.
   assert.equal(planning.visiblePlanningState("goal", "awaiting_approval", true), "awaiting_approval");
-  assert.equal(planning.modeAfterPlanningUpdate("goal", "inactive", agent, {
-    kind: "goal", status: "approved",
-  }), "agent");
+  // Only the pending→approved transition this renderer observed renames it.
+  assert.equal(planning.modeAfterPlanningUpdate("goal", "inactive", agent, true), "agent");
+  // A retained approved checkpoint is not evidence: the Host still owns the
+  // mode, and rewriting it here is what made the mode flip back and forth.
+  assert.equal(planning.modeAfterPlanningUpdate("goal", "inactive", agent, false), "goal");
+  assert.equal(planning.modeAfterPlanningUpdate("goal", "inactive", agent), "goal");
   // Inactive Plan state does not establish a mode change for other modes.
   for (const mode of ["goal", "review"]) {
     assert.equal(planning.modeAfterPlanningUpdate(mode, "inactive", agent), mode);

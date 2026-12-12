@@ -1,4 +1,4 @@
-import type { Mode, PlanningState, PlanProposal } from "@pi-desktop/shared";
+import type { Mode, PlanningState } from "@pi-desktop/shared";
 
 /**
  * Which sessions the plan proposal pipeline (ADR 0053) speaks for
@@ -27,16 +27,23 @@ export function visiblePlanningState(
 }
 
 /**
- * An approved legacy Goal proposal returns to Agent. Snapshot-defined modes
- * can also report inactive, so require that approval evidence before renaming.
+ * An approved legacy Goal proposal returns to Agent — but only when the
+ * approval is a transition this renderer just observed.
+ *
+ * host-core keeps `goal` as the session mode until the run closes, and a
+ * retained approved checkpoint stays approved forever. Renaming on retained
+ * state therefore wrote `agent` on every `plans.changed` and every session
+ * restore while the Host kept answering `goal`: the sidebar flickered between
+ * the two and the mode selector fought the user. Evidence of an approval we
+ * never saw is not evidence — the Host's own session read settles it.
  */
 export function modeAfterPlanningUpdate(
   mode: Mode | undefined,
   hostState: PlanningState,
   projectedMode: () => Mode,
-  checkpoint?: Pick<PlanProposal, "kind" | "status">,
+  approvalJustGranted?: boolean,
 ): Mode {
   if (mode === undefined || planningOwnsMode(mode)) return projectedMode();
-  if (mode === "goal" && hostState === "inactive" && checkpoint?.kind === "goal" && checkpoint.status === "approved") return "agent";
+  if (mode === "goal" && approvalJustGranted === true && hostState === "inactive") return "agent";
   return mode;
 }
