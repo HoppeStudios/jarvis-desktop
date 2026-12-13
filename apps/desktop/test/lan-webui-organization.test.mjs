@@ -74,3 +74,14 @@ test("a missing or damaged backup is never replaced from a browser edit", (t) =>
   const first = organization.overlay({ openProjectPaths: [], projectMeta: {}, sessionMeta: {}, sessionView: {} });
   assert.equal(first.sessionMeta.s9.archived, true);
 });
+
+
+test("durable-only archival refuses unavailable persistence without queuing an edit", t => {
+  const dataDir = mkdtempSync(join(tmpdir(), "lan-org-durable-"));
+  t.after(() => rmSync(dataDir, { recursive: true, force: true }));
+  const events = [];
+  const organization = createLanOrganization({ dataDir, notify: event => events.push(event) });
+  assert.throws(() => organization.patch({ kind: "session", key: "self", patch: { archived: true } }, true), /valid sidebar backup/);
+  assert.equal(organization.pendingCount(), 0);
+  assert.equal(events.length, 0);
+});

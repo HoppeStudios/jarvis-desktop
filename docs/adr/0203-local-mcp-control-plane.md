@@ -61,3 +61,21 @@ It returns persisted readback. Raw `settings/set` remains excluded. This does no
 change OS privileges, server policies, provider authentication or host approvals.
 The standard-library stdio adapter preserves this same authenticated loopback
 protocol and never exposes the local bearer token as a tool argument.
+
+
+## Amendment: presentation-only session archival
+
+`session/archive` accepts exactly `[sessionId]`; `pi_session_archive` accepts
+`{ "sessionId": "..." }`. Both return `{ "sessionId": "...", "archived": true }`
+after catalog readback. The existing session inventory validates identity; the
+shared sidebar organization owner applies only `archived: true`, preserves
+metadata and overlays pending patches onto stale renderer snapshots. No runtime
+stop, abort, idle guard, selection change or raw settings/database write occurs,
+so a running session can archive itself. Repeated archival is safe. Invalid
+arguments return `INVALID_PARAMS`; missing sessions return `NOT_FOUND`.
+
+Verify using `pi_session_list({ "includeArchived": true })` (or
+`session/list` with `[{ "includeArchived": true }]`) and match the exact id and
+`archived: true`; default lists hide archived entries. Readback is presentation
+state, not evidence that an active turn stopped. Existing loopback authentication
+and MCP session headers remain required.
