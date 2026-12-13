@@ -7,8 +7,9 @@ import { PERMISSION_MODES } from "@pi-desktop/shared";
 import { SESSION_COLLABORATION_OPERATIONS } from "./session-collaboration-control";
 import { markAutomationRequest } from "./runtime/user-message-provenance";
 import { validateGeneralSettingsPatch } from "./general-settings";
+import { sessionMetadataOperations, invokeSessionMetadata, archiveTool } from "./mcp-session-metadata";
+import type { LanOrganization } from "./lan-webui/organization";
 import { sessionListQuery, sessionListPage } from "./mcp-session-page";
-import { sessionFindQuery, findSessionMetadata } from "./mcp-session-find";
 
 /** A small JSON Schema subset used by MCP's tools/list response. */
 export type McpJsonSchema = {
@@ -303,6 +304,7 @@ const coreTool = (
 });
 
 const CORE_TOOL_SPECS = [
+  archiveTool(objectSchema, stringSchema),
   coreTool("pi_app_info", "Read PI-Desktop and host version information.", objectSchema({}), "app/getVersion", () => []),
   coreTool("pi_project_get", "Read the active project workspace.", objectSchema({}), "project/get", () => []),
   coreTool("pi_project_list", "List durable projects.", objectSchema({}), "project/list", () => []),
@@ -786,6 +788,7 @@ export function mcpControlRendererEvent(
  */
 export function createMcpControlController(options: {
   readSidebarPreferences?: () => unknown;
+  organization?: Pick<LanOrganization, "read" | "patch">;
   channels: Readonly<Record<string, string>>;
   invoke: IpcInvoke;
   invokeSessionCollaboration?: (input: McpControlInvokeInput) => Promise<unknown>;
@@ -797,8 +800,7 @@ export function createMcpControlController(options: {
   ) => void | Promise<void>;
 }): McpControlController {
   const operations = [...createMcpControlOperations(options.channels),
-    ...(options.channels.sessionList ? [{ id: "session/find", channel: "internal:session-find", risk: "read" as const,
-      description: "Find approximate chat titles across one native metadata inventory, without paging, transcripts, navigation or live-status claims.", argumentShape: ["query"] }] : []),
+    ...sessionMetadataOperations(Boolean(options.channels.sessionList), Boolean(options.organization)),
     ...(options.invokeSessionCollaboration ? SESSION_COLLABORATION_OPERATIONS : [])];
   const operationById = new Map(operations.map((operation) => [operation.id, operation]));
   return {
@@ -830,11 +832,9 @@ export function createMcpControlController(options: {
         validateGeneralSettingsPatch(args[0]);
       }
       const sanitized = args.map((value) => stripSecretMaterial(value)) as unknown[];
-      if (operation.id === "session/find") {
-        const query = sessionFindQuery(sanitized);
-        const inventory = await options.invoke(options.channels.sessionList, []);
-        return findSessionMetadata(inventory, query, options.readSidebarPreferences?.());
-      }
+      if (operation.id === "session/archive" || operation.id === "session/find") return invokeSessionMetadata(
+        operation.id, sanitized, options.organization, () => options.invoke(options.channels.sessionList, []),
+        () => options.readSidebarPreferences?.());
       const listQuery = operation.id === "session/list" && input.source !== "plugin" ? sessionListQuery(sanitized) : undefined;
       if (operation.id === "agent/prompt") markAutomationRequest(sanitized[0]);
       const result = operation.channel === "internal:session-collaboration"

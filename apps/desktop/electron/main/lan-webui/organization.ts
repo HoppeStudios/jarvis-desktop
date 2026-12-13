@@ -84,14 +84,15 @@ export function createLanOrganization(options: {
       const merged = overlay(base);
       return { projectMeta: merged.projectMeta as LanMeta["projectMeta"], sessionMeta: merged.sessionMeta as LanMeta["sessionMeta"] };
     },
-    patch(entry: LanOrganizationPatch): void {
-      const next = ++seq;
-      pending.push({ seq: next, entry });
+    patch(entry: LanOrganizationPatch, requireDurable = false): void {
       const current = backup();
+      if (requireDurable && !current) throw new Error("A valid sidebar backup is required for durable archival");
       if (current) {
         applyPatch(current, entry);
         writeSidebarBackup(options.dataDir, current);
       }
+      const next = ++seq;
+      pending.push({ seq: next, entry });
       notify?.({ seq: next, patches: [entry] });
     },
     /** Applied to every trusted renderer write before it reaches disk. */
