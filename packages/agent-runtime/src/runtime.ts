@@ -7240,6 +7240,14 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     phase: "request" | "stream",
   ): number | undefined {
     if (!error.retriable || error.details?.origin === "local") return undefined;
+    // A retry re-sends the retained context, so it cannot help once that
+    // context already exceeds the safe model budget and nothing can shrink it
+    // before the next request. The opt-in infinite mode removed both bounded
+    // budgets and re-sent exactly that request without limit — measured ~800
+    // attempts against a local provider sitting at 95% of its window, each one
+    // appending tool-state churn instead of making progress. Fail fast instead
+    // and let the caller surface the terminal error.
+    if (this.providerRetryCannotFitContext()) return undefined;
     const infinite = this.infiniteProviderRetry;
     if (error.code === "PROVIDER_RATE_LIMITED") {
       if (
@@ -7268,6 +7276,20 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     const attempt = ++this.providerTransientRetryAttempt;
     this.activeProviderRetryAttempt = attempt;
     return attempt;
+  }
+
+  /**
+   * Whether re-sending the request cannot possibly succeed.
+   *
+   * True only when the retained context already reaches the hard limit *and*
+   * this runtime has no way to shrink it before the next request: compaction
+   * disabled, or an overflow recovery already ran this run without fitting.
+   * A transport failure in any other situation still retries — the context is
+   * not what broke, and one more attempt can win.
+   */
+  private providerRetryCannotFitContext(): boolean {
+    if (!this.automaticCompactionWouldExceedHardLimit()) return false;
+    return !this.compactionEnabled || this.overflowRecoveryAttempted;
   }
 
   private providerErrorWithDiagnostics(
