@@ -23,7 +23,9 @@
  *
  * A goal the Host already closed (`achieved`, `abandoned`) is terminal in
  * host-core — no RPC reopens it — so the lock reports it and keeps the ladder
- * rather than pretending it can continue a goal that no longer exists.
+ * rather than pretending it can continue a goal that no longer exists. A
+ * session whose goal row is gone entirely is not that case: there is nothing
+ * to protect yet, so the lock stays quiet instead of reporting every tick.
  */
 import type { GoalResult, ModeRun, ModeRunResult, ModeSettleResult } from "@pi-desktop/shared";
 import type { GoalRestoreHook } from "./goal-recovery";
@@ -159,13 +161,17 @@ export function createGoalHardLock(options: {
       // the status the Host just accepted rather than the one it read.
       goal = lifted.goal;
     }
-    if (!goal || goal.status !== "active") {
-      fail(
-        sessionId,
-        goal
-          ? `the locked goal is ${goal.status}, which the Host does not reopen`
-          : "the locked session has no goal to protect",
-      );
+    if (!goal) {
+      // The lock outlived its goal: the run was achieved, abandoned or stopped
+      // and the Host no longer carries a goal row for the session. Nothing can
+      // re-arm it and no RPC would ever create one, so a report per tick is
+      // noise rather than a refusal the ladder should stretch. The lock stays
+      // set — a goal started later is protected from the next tick on.
+      settled(sessionId);
+      return;
+    }
+    if (goal.status !== "active") {
+      fail(sessionId, `the locked goal is ${goal.status}, which the Host does not reopen`);
       return;
     }
     if (!run) {

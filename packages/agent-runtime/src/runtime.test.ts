@@ -7541,6 +7541,43 @@ describe("DesktopAgentRuntime assistant thinking events", () => {
     await runtime.dispose();
   });
 
+  it("stops claiming a retry once the retained context cannot fit", async () => {
+    const runtime = createRuntime({ onEvent: vi.fn() });
+    runtime.setInfiniteProviderRetry(true);
+    const claim = (runtime as any).claimProviderRetry.bind(runtime);
+    const transient = classifyAgentError("fetch failed");
+    const rateLimited = classifyAgentError("429: too many requests");
+    const fits = () => {
+      (runtime as any).automaticCompactionWouldExceedHardLimit = () => false;
+    };
+    const overflows = () => {
+      (runtime as any).automaticCompactionWouldExceedHardLimit = () => true;
+    };
+
+    // The context still fits: an unbounded mode re-sends a transport failure.
+    fits();
+    expect(claim(transient, "request")).toBe(1);
+
+    // The context is past the safe budget and nothing can shrink it before the
+    // next request, so re-sending is the request that just failed.
+    overflows();
+    (runtime as any).compactionEnabled = false;
+    expect(claim(transient, "request")).toBeUndefined();
+    expect(claim(rateLimited, "request")).toBeUndefined();
+
+    // Compaction available again, but this run already tried to fit the context
+    // and did not: a plain retry cannot change that either.
+    (runtime as any).compactionEnabled = true;
+    (runtime as any).overflowRecoveryAttempted = true;
+    expect(claim(transient, "request")).toBeUndefined();
+
+    // Recovery not yet attempted: the transport failure is still worth another
+    // send, because the context is not what broke.
+    (runtime as any).overflowRecoveryAttempted = false;
+    expect(claim(transient, "request")).toBeDefined();
+    await runtime.dispose();
+  });
+
   it("retries a mid-stream rate-limit (429) failure in the same turn", async () => {
     const onEvent = vi.fn();
     const runtime = createRuntime({ onEvent });

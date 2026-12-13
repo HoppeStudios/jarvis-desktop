@@ -201,6 +201,47 @@ test("a goal the Host already closed is reported, never reopened", async () => {
   assert.match(messages(reported).join(" "), /achieved, which the Host does not reopen/);
 });
 
+test("a session whose goal row is gone is quiet, not reported every tick", async () => {
+  const { hardLock, hostStub, reported, advance } = runner({
+    "modes.get": { run: null },
+    "goals.get": { goal: null },
+  });
+  await hardLock.tick();
+
+  assert.deepEqual(reported, [], "an absent goal row is nothing to protect, not a refusal");
+
+  // Nothing was refused, so nothing stretches the ladder: the next tick still
+  // reads, which is what keeps the lock armed for a goal started later.
+  advance(goalRetryDelayMs(1) + 1);
+  await hardLock.tick();
+  assert.deepEqual(
+    hostStub.calls.map((call) => call.method),
+    ["modes.get", "goals.get", "modes.get", "goals.get"],
+    "the lock stays set so a goal started later is protected",
+  );
+});
+
+test("a closed goal climbs the ladder while an absent goal row does not", async () => {
+  const closed = runner({
+    "modes.get": { run: null },
+    "goals.get": { goal: { sessionId: "s1", status: "abandoned", revision: 9 } },
+  });
+  await closed.hardLock.tick();
+  await closed.hardLock.tick();
+  assert.equal(closed.reported.length, 2, "the refusal climbs the ladder");
+
+  // Past the first rung a refusal is held back for 30 s.
+  closed.advance(goalRetryDelayMs(2) - 1);
+  await closed.hardLock.tick();
+  assert.equal(closed.hostStub.calls.length, 4, "the second rung holds a refusal back");
+
+  const absent = runner({ "modes.get": { run: null }, "goals.get": { goal: null } });
+  await absent.hardLock.tick();
+  await absent.hardLock.tick();
+  assert.equal(absent.reported.length, 0);
+  assert.equal(absent.hostStub.calls.length, 4, "an absent goal row never stretches the ladder");
+});
+
 test("a locked goal whose run the agent closed is restored through the hook", async () => {
   const { hardLock, hostStub, restored } = runner({ "modes.get": { run: null } });
   await hardLock.tick();
