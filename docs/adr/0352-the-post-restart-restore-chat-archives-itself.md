@@ -5,6 +5,8 @@
 - Amends: none
 - Related: `agent-stack-restart` (`agent-stack-resume.mjs`, `README.md`),
   ADR 0351 (the same restart pass that surfaced the hard-lock noise)
+- Amended by: ADR 0353 (the `session/archive` control-plane operation replaces
+  the pc-control sidebar click this ADR prescribes)
 
 ## Context
 
@@ -39,6 +41,12 @@ No product code changes. The renderer keeps the single owner of archive state,
 and the change ships with the restorer that already runs detached after every
 restart — in the canonical `codex-customizations/agent-stack-restart` copy and
 in the installed `%LOCALAPPDATA%\AgentStackRestart\` copy, which are hash-equal.
+
+> Amended in part by ADR 0353: the pc-control click prescribed above is no longer
+> the supported mechanism. The restore chat archives itself through the
+> `session/archive` control-plane operation instead. What this ADR still owns is
+> the shape of the problem: the restore chat must close itself, and archiving is
+> preferred over deleting the summary it leaves behind.
 
 ## Consequences
 
