@@ -419,9 +419,10 @@ export type CreateSessionInput = Partial<SessionSummary> & {
 };
 
 function normalizeSession(session: SessionSummary): SessionSummary {
+  const safe = safeSessionSummary(session);
   return {
-    ...safeSessionSummary(session),
-    source: isRemoteSession(session) ? "remote" : session.source ?? "desktop",
+    ...safe,
+    source: safe.source ?? "desktop",
     mode: normalizeMode((session as { mode?: unknown }).mode),
   };
 }
