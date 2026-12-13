@@ -63,7 +63,7 @@ export function ComposerPermissionPicker({t, mode, composerPermissionMode,
             </TooltipButton>
           )}
         >
-          {(["ask", "accept-edits", "auto"] as const).map((candidate) => (
+          {(["ask", "accept-edits", "auto", "allow-everything"] as const).map((candidate) => (
             <button
               key={candidate}
               type="button"

@@ -44,7 +44,7 @@ test("terminal proposals and execution states stay session-scoped and readable",
 });
 
 test("each pending proposal follows its owning session's effective permission", () => {
-  assert.match(approvalBar, /useState<GlobalPermissionMode>\(\s*readPlanApprovalMode\(permissionMode, defaultPermissionMode\)/);
+  assert.match(approvalBar, /useState<ApprovalPermissionMode>\(\s*readPlanApprovalMode\(permissionMode, defaultPermissionMode\)/);
   assert.match(approvalBar, /setApprovalMode\(readPlanApprovalMode\(permissionMode, defaultPermissionMode\)\)/);
   assert.match(approvalBar, /session\.id === proposal\.sessionId/);
   assert.match(approvalBar, /state\.settings\?\.defaultPermissionMode/);

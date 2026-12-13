@@ -61,9 +61,14 @@ impl Authorization {
     }
 
     /// A builtin Goal keeps the user's session permission across its turns.
-    /// Other unattended staged modes retain their existing permission ceiling.
+    /// Other unattended staged modes retain their existing permission ceiling
+    /// for `auto`. An explicit `allow-everything` selection is a deliberate
+    /// human opt-in and survives the cap untouched.
     pub fn cap_permission_mode(&self, effective: String) -> String {
-        if self.host_turn && self.mode != "goal" && effective == "auto" {
+        if self.host_turn
+            && self.mode != "goal"
+            && effective == "auto"
+        {
             "accept-edits".into()
         } else {
             effective

@@ -811,6 +811,7 @@ export const fr = {
     "permissionAsk": "Demander à chaque fois",
     "permissionAcceptEdits": "Accepter les modifications",
     "permissionAuto": "Auto",
+    "permissionAllowEverything": "Tout autoriser",
     "modePlan": "Plan",
     "modeGoal": "Objectif",
     "modeAgent": "Agent",

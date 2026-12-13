@@ -13,7 +13,7 @@ test("Agent and Plan permission menus present only effective selectable modes", 
 
   assert.match(
     permissionControlSource,
-    /\["ask", "accept-edits", "auto"\] as const/,
+    /\["ask", "accept-edits", "auto", "allow-everything"\] as const/,
   );
   assert.match(
     permissionControlSource,

@@ -2,14 +2,13 @@ import { useEffect, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type {
-  GlobalPermissionMode,
   PlanProposal,
   ProposalKind,
 } from "@pi-desktop/shared";
 import { useAppStore } from "../stores/app-store";
 import { preferredFileWorkPanelTab } from "../lib/work-panel-tabs";
 import { PLAN_APPROVAL_DEFAULT_MODE } from "../lib/plan-mode-state";
-import { readPlanApprovalMode } from "../lib/plan-approval-preferences";
+import { readPlanApprovalMode, type ApprovalPermissionMode } from "../lib/plan-approval-preferences";
 import {
   IconCheck,
   IconChevronDown,
@@ -18,7 +17,7 @@ import {
 import { TooltipButton } from "./ui";
 import { AnchoredMenu } from "./settings/AnchoredMenu";
 
-const APPROVAL_MODES: readonly GlobalPermissionMode[] = [
+const APPROVAL_MODES: readonly ApprovalPermissionMode[] = [
   "ask",
   "accept-edits",
   "auto",
@@ -28,19 +27,19 @@ const APPROVAL_MODES: readonly GlobalPermissionMode[] = [
  * Plan and Goal share this one approval bar; only the copy differs, so every
  * label is looked up under the proposal kind's i18n namespace (D198).
  */
-const APPROVAL_MODE_LABELS: Record<GlobalPermissionMode, string> = {
+const APPROVAL_MODE_LABELS: Record<ApprovalPermissionMode, string> = {
   ask: "ask",
   "accept-edits": "acceptEdits",
   auto: "auto",
 };
 
-const APPROVE_LABELS: Record<GlobalPermissionMode, string> = {
+const APPROVE_LABELS: Record<ApprovalPermissionMode, string> = {
   ask: "approveAsk",
   "accept-edits": "approveAcceptEdits",
   auto: "approveAuto",
 };
 
-function isApprovalMode(value: string | undefined): value is GlobalPermissionMode {
+function isApprovalMode(value: string | undefined): value is ApprovalPermissionMode {
   return value === "ask" || value === "accept-edits" || value === "auto";
 }
 
@@ -65,7 +64,7 @@ export function PlanApprovalBar({ proposal }: { proposal: PlanProposal }) {
   );
   const [menuOpen, setMenuOpen] = useState(false);
   const [resolving, setResolving] = useState(false);
-  const [approvalMode, setApprovalMode] = useState<GlobalPermissionMode>(
+  const [approvalMode, setApprovalMode] = useState<ApprovalPermissionMode>(
     readPlanApprovalMode(permissionMode, defaultPermissionMode),
   );
   const kind: ProposalKind = proposal.kind === "goal" ? "goal" : "plan";
@@ -92,7 +91,7 @@ export function PlanApprovalBar({ proposal }: { proposal: PlanProposal }) {
 
   const resolve = async (
     action: "approve" | "reject",
-    targetPermissionMode?: GlobalPermissionMode,
+    targetPermissionMode?: ApprovalPermissionMode,
   ) => {
     if (busy || !isPending) return;
     setMenuOpen(false);

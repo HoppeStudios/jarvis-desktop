@@ -817,6 +817,7 @@ export const ko = {
     permissionAsk: "매번 묻기",
     permissionAcceptEdits: "편집 허용",
     permissionAuto: "자동",
+    permissionAllowEverything: "모두 허용",
     modePlan: "계획",
     modeGoal: "목표",
     modeAgent: "에이전트",

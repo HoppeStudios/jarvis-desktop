@@ -6,4 +6,5 @@ export const PERMISSION_MODE_I18N_KEYS: Record<PermissionMode, string> = {
   ask: "chat.permissionAsk",
   "accept-edits": "chat.permissionAcceptEdits",
   auto: "chat.permissionAuto",
+  "allow-everything": "chat.permissionAllowEverything",
 };

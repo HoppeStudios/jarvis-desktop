@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use super::{get_task, timing::Schedule};
 use crate::db::{now_ms, Database};
 
-const TASK_PERMISSION_MODES: [&str; 3] = ["ask", "accept-edits", "auto"];
+const TASK_PERMISSION_MODES: [&str; 4] = ["ask", "accept-edits", "auto", "allow-everything"];
 
 /// Whether a run opens its own conversation or continues the task's previous
 /// one. `perRun` is the historical behavior.
@@ -27,7 +27,7 @@ pub fn validate_execution_input(input: &Value) -> Result<()> {
                 .as_str()
                 .is_some_and(|mode| TASK_PERMISSION_MODES.contains(&mode))
         {
-            bail!("permissionMode must be ask, accept-edits, auto, or null");
+            bail!("permissionMode must be ask, accept-edits, auto, allow-everything, or null");
         }
     }
     let provider = input.get("providerId");

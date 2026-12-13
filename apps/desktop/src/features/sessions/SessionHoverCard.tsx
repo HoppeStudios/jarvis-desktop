@@ -99,8 +99,9 @@ export function SessionHoverCard({
   const modeKey = session.mode === "plan" ? "chat.modePlan"
     : session.mode === "goal" ? "chat.modeGoal"
       : session.permissionMode === "auto" ? "chat.permissionAuto"
-        : session.permissionMode === "accept-edits" ? "chat.permissionAcceptEdits"
-          : session.permissionMode === "ask" ? "chat.permissionAsk" : "chat.modeAgent";
+        : session.permissionMode === "allow-everything" ? "chat.permissionAllowEverything"
+          : session.permissionMode === "accept-edits" ? "chat.permissionAcceptEdits"
+            : session.permissionMode === "ask" ? "chat.permissionAsk" : "chat.modeAgent";
   const result = summary ? currentCollaborationResult(summary) : undefined;
   const modelLabel = summary?.modelName || summary?.providerName;
   const timestamp = (value: string | undefined) => formatSessionTimestamp(value, i18n.language);

@@ -810,6 +810,7 @@ export const es = {
     "permissionAsk": "Preguntar siempre",
     "permissionAcceptEdits": "Aceptar ediciones",
     "permissionAuto": "Auto",
+    "permissionAllowEverything": "Permitir todo",
     "modePlan": "Plan",
     "modeGoal": "Meta",
     "modeAgent": "Agente",

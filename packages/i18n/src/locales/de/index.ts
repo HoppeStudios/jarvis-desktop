@@ -811,6 +811,7 @@ export const de = {
     "permissionAsk": "Immer nachfragen",
     "permissionAcceptEdits": "Änderungen akzeptieren",
     "permissionAuto": "Auto",
+    "permissionAllowEverything": "Alles erlauben",
     "modePlan": "Plan",
     "modeGoal": "Ziel",
     "modeAgent": "Agent",

@@ -809,6 +809,7 @@ export const ptBR = {
     permissionAsk: "Perguntar",
     permissionAcceptEdits: "Aceitar edições",
     permissionAuto: "Automático",
+    permissionAllowEverything: "Permitir tudo",
     modePlan: "Plano",
     modeGoal: "Objetivo",
     modeAgent: "Agente",

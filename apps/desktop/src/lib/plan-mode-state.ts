@@ -1,13 +1,13 @@
 import type {
-  GlobalPermissionMode,
   PlanProposal,
   PlanningStateEvent,
   SessionSummary,
 } from "@pi-desktop/shared";
 import { isRemoteSession, sessionAllows } from "./remote-session-safety";
 
+import type { ApprovalPermissionMode } from "./plan-approval-preferences";
 /** Fail closed when no effective session permission is available. */
-export const PLAN_APPROVAL_DEFAULT_MODE: GlobalPermissionMode = "ask";
+export const PLAN_APPROVAL_DEFAULT_MODE: ApprovalPermissionMode = "ask";
 
 export type PlanCheckpointStatus =
   | "pending"

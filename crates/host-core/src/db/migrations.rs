@@ -984,3 +984,79 @@ pub(crate) fn migrate_v21_to_v22(conn: &Connection, path: &Path) -> Result<()> {
     })?;
     Ok(())
 }
+
+/// v38 widens the session permission CHECK to include `allow-everything`,
+/// the explicit most-permissive session mode. SQLite cannot ALTER a CHECK,
+/// so the sessions table is rebuilt in place — the same precedent as the v19
+/// thinking-level rebuild — preserving every row, column and index and
+/// changing only the permission CHECK. The rebuild is skipped when the
+/// stored schema already names the new mode, keeping a second run harmless.
+pub(crate) fn migrate_v37_to_v38_tx(tx: &rusqlite::Transaction<'_>) -> Result<()> {
+    let current_sql: String = tx.query_row(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'sessions'",
+        [],
+        |row| row.get(0),
+    )?;
+    if current_sql.contains("'allow-everything'") {
+        tx.pragma_update(None, "user_version", 38i64)?;
+        return Ok(());
+    }
+    tx.execute_batch(
+        "CREATE TABLE sessions_v38 (
+  id          TEXT PRIMARY KEY,
+  title       TEXT NOT NULL DEFAULT '',
+  project_id  INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+  provider_id TEXT,
+  model_id    TEXT,
+  mode        TEXT NOT NULL DEFAULT 'agent',
+  title_source TEXT NOT NULL DEFAULT 'legacy'
+               CHECK (title_source IN ('legacy', 'default', 'manual', 'generated')),
+  thinking_level TEXT NOT NULL DEFAULT 'off'
+                CHECK (thinking_level IN ('off', 'minimal', 'low', 'medium',
+                                          'high', 'xhigh', 'max', 'omit')),
+  permission_mode TEXT NOT NULL DEFAULT 'inherit'
+                CHECK (permission_mode IN ('inherit', 'ask', 'accept-edits', 'auto', 'allow-everything')),
+  fast_mode   INTEGER NOT NULL DEFAULT 0 CHECK (fast_mode IN (0, 1)),
+  mode_snapshot_hash TEXT,
+  source      TEXT,
+  deleted_at  INTEGER,
+  pinned      INTEGER NOT NULL DEFAULT 0,
+  last_seq    INTEGER NOT NULL DEFAULT 0,
+  todo_revision INTEGER NOT NULL DEFAULT 0,
+  todo_updated_at INTEGER,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+INSERT INTO sessions_v38 (
+  id, title, project_id, provider_id, model_id, mode, title_source,
+  thinking_level, permission_mode, fast_mode, mode_snapshot_hash, source,
+  deleted_at, pinned, last_seq, todo_revision, todo_updated_at, created_at, updated_at
+)
+SELECT
+  id, title, project_id, provider_id, model_id, mode, title_source,
+  thinking_level, permission_mode, fast_mode, mode_snapshot_hash, source,
+  deleted_at, pinned, last_seq, todo_revision, todo_updated_at, created_at, updated_at
+FROM sessions;
+DROP TABLE sessions;
+ALTER TABLE sessions_v38 RENAME TO sessions;
+CREATE INDEX idx_sessions_updated_id ON sessions(updated_at DESC, id DESC);
+CREATE INDEX idx_sessions_project ON sessions(project_id) WHERE project_id IS NOT NULL;
+CREATE INDEX idx_sessions_deleted ON sessions(deleted_at) WHERE deleted_at IS NOT NULL;",
+    )?;
+    tx.pragma_update(None, "user_version", 38i64)?;
+    Ok(())
+}
+
+pub(crate) fn migrate_v37_to_v38(conn: &Connection, path: &Path) -> Result<()> {
+    let backup = create_migration_backup(conn, path, 37)?;
+    super::schema_rebuild::with_table_rebuild(conn, || {
+        let tx = conn.unchecked_transaction()?;
+        migrate_v37_to_v38_tx(&tx)?;
+        tx.commit().with_context(|| {
+            format!(
+                "commit schema v37 to v38 migration; backup {} remains",
+                backup.display()
+            )
+        })
+    })
+}

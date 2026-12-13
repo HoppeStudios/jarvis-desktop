@@ -197,6 +197,7 @@ export const SUBAGENT_PERMISSIONS = [
   "ask",
   "accept-edits",
   "auto",
+  "allow-everything",
 ] as const;
 export type SubagentPermission = (typeof SUBAGENT_PERMISSIONS)[number];
 export const DEFAULT_SUBAGENT_PERMISSION: SubagentPermission = "inherit";
@@ -462,7 +463,7 @@ export function parseSubagentDefinition(
     const candidate = declaredPermission.toLowerCase();
     if (!isSubagentPermission(candidate)) {
       warnings.push(
-        `ignoring unknown permission "${declaredPermission}" (use inherit, ask, accept-edits or auto)`,
+        `ignoring unknown permission "${declaredPermission}" (use inherit, ask, accept-edits, auto or allow-everything)`,
       );
     } else if (
       candidate !== DEFAULT_SUBAGENT_PERMISSION &&

@@ -23,8 +23,12 @@ pub fn is_ceiling_mode(mode: &str) -> bool {
 }
 
 /// Permissiveness rank. Anything unrecognized ranks as the most restrictive.
+/// `allow-everything` outranks `auto`, but no ceiling may name it
+/// (`CEILING_MODES` stays three entries), so any remote/LAN ceiling always
+/// demotes it — fail-closed.
 fn rank(mode: &str) -> u8 {
     match mode {
+        "allow-everything" => 3,
         "auto" => 2,
         "accept-edits" => 1,
         _ => 0,
@@ -181,6 +185,17 @@ mod tests {
         assert_eq!(clamp("auto".into(), None), "auto");
         // An unknown ceiling is the most restrictive, never a widening.
         assert_eq!(clamp("ask".into(), Some("unknown")), "ask");
+    }
+
+    #[test]
+    fn allow_everything_is_demoted_by_any_ceiling_and_never_nameable() {
+        // No ceiling can name allow-everything: CEILING_MODES stays three
+        // entries, so parse_ceiling rejects it and record() refuses it.
+        assert!(!is_ceiling_mode("allow-everything"));
+        assert!(parse_ceiling(Some(&Value::from("allow-everything"))).is_err());
+        // With a ceiling it demotes to that ceiling; without one it stands.
+        assert_eq!(clamp("allow-everything".into(), Some("ask")), "ask");
+        assert_eq!(clamp("allow-everything".into(), None), "allow-everything");
     }
 
     #[test]

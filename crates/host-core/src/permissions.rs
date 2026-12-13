@@ -190,8 +190,9 @@ impl PermissionManager {
 
     /// Evaluate a tool that explicitly targets a path outside the session's
     /// workspace and scratch roots. Outside-path access is an exception to the
-    /// normal low-risk auto-allow rule: `auto` allows it, while every other
-    /// mode needs a card (unless the session already granted this tool).
+    /// normal low-risk auto-allow rule: `auto` and `allow-everything` allow
+    /// it, while every other mode needs a card (unless the session already
+    /// granted this tool).
     pub fn evaluate_auto_with_permission_mode_and_risk_and_path(
         &self,
         params: PermissionEvaluationParams<'_>,
@@ -234,7 +235,7 @@ impl PermissionManager {
         }
 
         if requires_external_path_permission {
-            if permission_mode == "auto" {
+            if matches!(permission_mode, "auto" | "allow-everything") {
                 return Some(PermissionDecision::AllowOnce);
             }
             if session_grants
@@ -252,7 +253,7 @@ impl PermissionManager {
             return Some(PermissionDecision::AllowOnce);
         }
         let mode_allows = match permission_mode {
-            "auto" => true,
+            "auto" | "allow-everything" => true,
             "accept-edits" => matches!(tool_name, "Write" | "Edit"),
             _ => false,
         };

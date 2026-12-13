@@ -818,6 +818,7 @@ export const tr = {
     permissionAsk: "Her seferinde sor",
     permissionAcceptEdits: "Düzenlemeleri kabul et",
     permissionAuto: "Otomatik",
+    permissionAllowEverything: "Her şeye izin ver",
     modePlan: "Plan",
     modeGoal: "Hedef",
     modeAgent: "Ajan",

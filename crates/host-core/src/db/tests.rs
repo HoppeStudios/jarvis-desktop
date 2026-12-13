@@ -122,9 +122,292 @@ fn v18_database_migrates_session_thinking_omit() {
     assert!(sql.contains("'omit'"), "{sql}");
 }
 
-/// Historical v22 databases lack provenance metadata to distinguish whether
-/// a title was an untouched placeholder or a deliberate manual rename to that
-/// same text. Schema v23 leaves pre-existing sessions classified as `legacy`
+const LEGACY_SESSIONS_SCHEMA: &str = r#"
+CREATE TABLE sessions (
+  id          TEXT PRIMARY KEY,
+  title       TEXT NOT NULL DEFAULT '',
+  project_id  INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+  provider_id TEXT,
+  model_id    TEXT,
+  mode        TEXT NOT NULL DEFAULT 'agent',
+  title_source TEXT NOT NULL DEFAULT 'legacy'
+               CHECK (title_source IN ('legacy', 'default', 'manual', 'generated')),
+  thinking_level TEXT NOT NULL DEFAULT 'off'
+                CHECK (thinking_level IN ('off', 'minimal', 'low', 'medium',
+                                          'high', 'xhigh', 'max', 'omit')),
+  permission_mode TEXT NOT NULL DEFAULT 'inherit'
+                CHECK (permission_mode IN ('inherit', 'ask', 'accept-edits', 'auto')),
+  fast_mode   INTEGER NOT NULL DEFAULT 0 CHECK (fast_mode IN (0, 1)),
+  mode_snapshot_hash TEXT,
+  source      TEXT,
+  deleted_at  INTEGER,
+  pinned      INTEGER NOT NULL DEFAULT 0,
+  last_seq    INTEGER NOT NULL DEFAULT 0,
+  todo_revision INTEGER NOT NULL DEFAULT 0,
+  todo_updated_at INTEGER,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+CREATE INDEX idx_sessions_updated_id ON sessions(updated_at DESC, id DESC);
+CREATE INDEX idx_sessions_project ON sessions(project_id) WHERE project_id IS NOT NULL;
+CREATE INDEX idx_sessions_deleted ON sessions(deleted_at) WHERE deleted_at IS NOT NULL;
+"#;
+
+/// The pre-v38 database bakes the old permission CHECK into `sessions`, so the
+/// new mode can only arrive through a table rebuild: the old table must reject
+/// `allow-everything`, the migration must accept it afterwards, and every row,
+/// column, index and child reference must survive untouched.
+#[test]
+fn v37_database_widens_session_permission_check_and_keeps_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("legacy.sqlite");
+    {
+        let db = Database::open(&path).unwrap();
+        db.conn()
+            .execute_batch(&format!("DROP TABLE sessions; {LEGACY_SESSIONS_SCHEMA}"))
+            .unwrap();
+        db.conn().pragma_update(None, "user_version", 37).unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO sessions (id, title, mode, permission_mode, last_seq, created_at, updated_at)
+                 VALUES ('s-inherit', 'Inherit', 'agent', 'inherit', 0, 1, 1)",
+                params![],
+            )
+            .unwrap();
+        db.conn()
+            .execute(
+                "INSERT INTO sessions (id, title, mode, permission_mode, last_seq, created_at, updated_at)
+                 VALUES ('s-auto', 'Auto', 'agent', 'auto', 7, 2, 2)",
+                params![],
+            )
+            .unwrap();
+        // The old CHECK rejects the new mode.
+        assert!(db
+            .conn()
+            .execute(
+                "INSERT INTO sessions (id, title, mode, permission_mode, created_at, updated_at)
+                 VALUES ('s-new', 'New', 'agent', 'allow-everything', 3, 3)",
+                params![],
+            )
+            .is_err());
+        // A child row that has to survive the rebuild by reference.
+        db.conn()
+            .execute(
+                "INSERT INTO turns (id, session_id, status, started_at)
+                 VALUES ('t-legacy', 's-auto', 'completed', 2)",
+                params![],
+            )
+            .unwrap();
+    }
+
+    // The migration runs when the database is next opened.
+    let db = Database::open(&path).unwrap();
+    assert_eq!(schema_version(db.conn()), SCHEMA_VERSION);
+    assert!(migration_backup_path(&path, 37).exists());
+
+    // Every pre-existing row survived, column for column.
+    let before: Vec<(String, String, i64, String)> = db
+        .conn()
+        .prepare("SELECT id, permission_mode, last_seq, title FROM sessions ORDER BY id")
+        .unwrap()
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, String>(3)?,
+            ))
+        })
+        .unwrap()
+        .map(|row| row.unwrap())
+        .collect();
+    assert_eq!(
+        before,
+        vec![
+            (
+                "s-auto".to_string(),
+                "auto".to_string(),
+                7,
+                "Auto".to_string()
+            ),
+            (
+                "s-inherit".to_string(),
+                "inherit".to_string(),
+                0,
+                "Inherit".to_string()
+            ),
+        ]
+    );
+
+    // Columns, CHECK text and indexes of the rebuilt table.
+    let sql: String = db
+        .conn()
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'sessions'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(sql.contains("'allow-everything'"), "{sql}");
+    for column in [
+        "id",
+        "title",
+        "project_id",
+        "provider_id",
+        "model_id",
+        "mode",
+        "title_source",
+        "thinking_level",
+        "permission_mode",
+        "fast_mode",
+        "mode_snapshot_hash",
+        "source",
+        "deleted_at",
+        "pinned",
+        "last_seq",
+        "todo_revision",
+        "todo_updated_at",
+        "created_at",
+        "updated_at",
+    ] {
+        assert!(sql.contains(column), "sessions lost column {column}: {sql}");
+    }
+    let indexes: Vec<String> = db
+        .conn()
+        .prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'sessions'",
+        )
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(|row| row.unwrap())
+        .collect();
+    for name in [
+        "idx_sessions_updated_id",
+        "idx_sessions_project",
+        "idx_sessions_deleted",
+    ] {
+        assert!(
+            indexes.iter().any(|index| index == name),
+            "lost index {name}: {indexes:?}"
+        );
+    }
+
+    // The widened CHECK now accepts the new mode.
+    db.conn()
+        .execute(
+            "INSERT INTO sessions (id, title, mode, permission_mode, created_at, updated_at)
+             VALUES ('s-new', 'New', 'agent', 'allow-everything', 3, 3)",
+            params![],
+        )
+        .unwrap();
+    assert_eq!(
+        db.conn()
+            .query_row(
+                "SELECT permission_mode FROM sessions WHERE id = 's-new'",
+                [],
+                |row| row.get::<_, String>(0)
+            )
+            .unwrap(),
+        "allow-everything"
+    );
+    // Every still-legal legacy mode is accepted too, and a nonsense one is not.
+    for mode in ["inherit", "ask", "accept-edits", "auto"] {
+        db.conn()
+            .execute(
+                "INSERT INTO sessions (id, title, mode, permission_mode, created_at, updated_at)
+                 VALUES ('s-legacy', 'Legacy', 'agent', ?1, 4, 4)",
+                params![mode],
+            )
+            .unwrap_or_else(|error| {
+                panic!("legacy mode {mode} rejected after migration: {error}")
+            });
+        db.conn()
+            .execute("DELETE FROM sessions WHERE id = 's-legacy'", [])
+            .unwrap();
+    }
+    assert!(db
+        .conn()
+        .execute(
+            "INSERT INTO sessions (id, title, mode, permission_mode, created_at, updated_at)
+             VALUES ('s-bad', 'Bad', 'agent', 'yolo', 5, 5)",
+            params![],
+        )
+        .is_err());
+
+    // Foreign keys still resolve against the rebuilt table, and the surviving
+    // child row still joins to its parent.
+    assert_eq!(
+        db.conn()
+            .query_row(
+                "SELECT s.title FROM sessions s JOIN turns t ON t.session_id = s.id
+                 WHERE t.id = 't-legacy'",
+                [],
+                |row| row.get::<_, String>(0)
+            )
+            .unwrap(),
+        "Auto"
+    );
+    db.conn()
+        .execute(
+            "INSERT INTO turns (id, session_id, status, started_at)
+             VALUES ('t-new', 's-new', 'running', 3)",
+            params![],
+        )
+        .unwrap();
+    assert!(db
+        .conn()
+        .execute(
+            "INSERT INTO turns (id, session_id, status, started_at)
+             VALUES ('t-orphan', 's-missing', 'running', 3)",
+            params![],
+        )
+        .is_err());
+    let dangling: i64 = db
+        .conn()
+        .query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(dangling, 0, "the rebuild must leave no dangling reference");
+
+    // Idempotent: the guard skips the rebuild when the stored schema already
+    // names the new mode, and a plain reopen at v38 changes nothing.
+    let tx = db.conn().unchecked_transaction().unwrap();
+    crate::db::migrations::migrate_v37_to_v38_tx(&tx).unwrap();
+    tx.commit().unwrap();
+    drop(db);
+    let db = Database::open(&path).unwrap();
+    assert_eq!(schema_version(db.conn()), SCHEMA_VERSION);
+    let count: i64 = db
+        .conn()
+        .query_row("SELECT COUNT(*) FROM sessions", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(count, 3, "a second migration pass must not duplicate rows");
+    let modes: Vec<String> = db
+        .conn()
+        .prepare("SELECT permission_mode FROM sessions ORDER BY id")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(|row| row.unwrap())
+        .collect();
+    assert_eq!(
+        modes,
+        vec![
+            "auto".to_string(),
+            "inherit".to_string(),
+            "allow-everything".to_string()
+        ]
+    );
+    let turns: i64 = db
+        .conn()
+        .query_row("SELECT COUNT(*) FROM turns", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(turns, 2);
+}
+
+/// Migration rewrites generated placeholder session titles to a neutral label
 /// with their original titles preserved, safely protecting deliberate renames
 /// (such as lowercase "new task") from being overwritten by subsequent prompts.
 #[test]
