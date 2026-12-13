@@ -38,7 +38,7 @@ await build({
     }
   `, resolveDir: root, loader: "tsx" },
   outfile: output, bundle: true, platform: "node", format: "esm", jsx: "automatic",
-  alias: { "@pi-desktop/shared": join(root, "packages/shared/src/index.ts"), "@pi-desktop/i18n": join(root, "packages/i18n/src/index.ts"), react: join(root, "apps/desktop/node_modules/react"), "react-dom": join(root, "apps/desktop/node_modules/react-dom"), "react-i18next": join(root, "apps/desktop/node_modules/react-i18next"), i18next: join(root, "apps/desktop/node_modules/i18next") },
+  alias: { "@pi-desktop/plugin-sdk": join(root, "packages/plugin-sdk/src/index.ts"), "@pi-desktop/voice-runtime/live": join(root, "packages/voice-runtime/src/live/index.ts"), "@pi-desktop/shared": join(root, "packages/shared/src/index.ts"), "@pi-desktop/i18n": join(root, "packages/i18n/src/index.ts"), react: join(root, "apps/desktop/node_modules/react"), "react-dom": join(root, "apps/desktop/node_modules/react-dom"), "react-i18next": join(root, "apps/desktop/node_modules/react-i18next"), i18next: join(root, "apps/desktop/node_modules/i18next") },
   loader: { ".css": "empty", ".gif": "dataurl", ".png": "dataurl" },
     plugins: [{ name: "fixture-vite-url", setup(builder) {
       builder.onResolve({ filter: /\?url(?:&no-inline)?$/ }, ({ path }) => ({ path, namespace: "fixture-url" }));
@@ -164,6 +164,45 @@ test("session refresh retains the active remote identity when offline, and repla
   online = true; await useAppStore.getState().refreshSessions();
   assert.equal(useAppStore.getState().sessions[0].title, "Recovered");
   assert.equal(useAppStore.getState().sessions.length, 1);
+});
+
+test("Codex owner identity survives list, selection, and repeated sidebar refreshes", async () => {
+  initialize();
+  const codex = { ...session, id: "linked-pi-chat", source: "codex", projectPath: "/local/private",
+    remoteHostLabel: "Codex", capabilities: { ...capabilities, canSteer: true } };
+  bridge((channel) => {
+    if (channel === IPC.invoke.sessionList) return { sessions: [codex, session] };
+    if (channel === IPC.invoke.sessionGet) return { session: { ...codex, messages: [] } };
+    if (channel === IPC.invoke.pendingInteractive) return { asks: [], permissions: [] };
+    return defaultRead(channel);
+  });
+  const assertIdentity = () => {
+    const sessions = useAppStore.getState().sessions;
+    const owned = sessions.find((item) => item.id === codex.id);
+    assert.equal(owned.source, "codex");
+    assert.equal(owned.projectPath, codex.projectPath);
+    assert.equal(sessionAllows(owned, "canSteer"), true);
+    assert.equal(sessions.find((item) => item.id === session.id).source, "remote");
+  };
+  await useAppStore.getState().refreshSessions();
+  assertIdentity();
+  await useAppStore.getState().selectSession(codex.id);
+  assertIdentity();
+  await useAppStore.getState().refreshSessions();
+  assertIdentity();
+  await useAppStore.getState().refreshSessions();
+  assertIdentity();
+});
+
+test("session list preserves Codex identity without trusting generic remote workspace paths", async () => {
+  const codex = { ...session, source: "codex", projectPath: "/local/private" };
+  const generic = { ...session, id: "remote:ssh-fixture:generic", projectPath: "/untrusted" };
+  const legacy = { ...generic, id: "remote:ssh-fixture:legacy", source: undefined };
+  const local = { ...session, id: "local-chat", source: undefined, projectPath: "/local/private" };
+  bridge(() => ({ sessions: [codex, generic, legacy, local] }));
+  const { sessions } = await api.listSessions();
+  assert.deepEqual(sessions.map((item) => item.source), ["codex", "remote", "remote", "desktop"]);
+  assert.deepEqual(sessions.map((item) => item.projectPath), ["/local/private", undefined, undefined, "/local/private"]);
 });
 
 test("remote prompt and stop use routed APIs without local model configuration or transcript rewrites", async () => {
