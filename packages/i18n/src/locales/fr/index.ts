@@ -232,6 +232,54 @@ export const fr = {
     failed: "Impossible de charger cette page. Vérifiez que le plugin est toujours actif, puis réessayez.",
     retry: "Réessayer",
   },
+  repositories: {
+    title: "Dépôts",
+    subtitle: "Dépôts HoppeStudios et l'état de vos copies locales.",
+    refresh: "Actualiser",
+    checking: "Vérification de GitHub…",
+    empty: "Aucun dépôt trouvé.",
+    loadFailed: "La liste des dépôts n'a pas pu être chargée.",
+    tokenNote:
+      "Sans jeton GitHub, le quota public s'applique. Ajoutez-en un dans les paramètres pour l'élever.",
+    noRoot:
+      "Aucun dossier de dépôts n'est défini, les copies locales ne peuvent donc pas être comparées. Définissez-en un dans les paramètres.",
+    lastChecked: "Vérifié {{time}}",
+    neverChecked: "Pas encore vérifié",
+    openOnGitHub: "Ouvrir sur GitHub",
+    status: {
+      current: "À jour",
+      outdated: "Mise à jour disponible",
+      missing: "Non installé",
+      unknown: "Inconnu",
+      excluded: "Archivé",
+    },
+    action: {
+      update: "Mettre à jour",
+      install: "Installer",
+      open: "Ouvrir",
+    },
+    updatePrompt:
+      "Mettez à jour la copie locale de {{fullName}} dans {{path}}. Récupérez depuis origin et avancez {{path}} jusqu'à origin/{{branch}} en fast-forward. Conservez le travail non validé : ne faites jamais de reset, jamais de force et jamais de rebase, et interrompez en signalant si la copie contient des modifications locales ou a divergé. Si le mécanisme de maintenance de %LOCALAPPDATA%\\HoppeRepoSync couvre déjà ce dépôt, préférez-le. Indiquez le nouveau HEAD à la fin.",
+    installPrompt:
+      "Installez le dépôt {{name}} depuis Hoppe Studios : clonez {{url}} dans {{path}}, puis suivez les instructions du README et de publication du dépôt pour le configurer. Indiquez ce qui a été installé et où.",
+    settings: {
+      tokenTitle: "Jeton GitHub",
+      tokenDesc:
+        "Facultatif. Stocké chiffré sur ce PC et utilisé uniquement pour lire la liste des dépôts HoppeStudios.",
+      tokenSet: "Jeton enregistré",
+      tokenUnset: "Aucun jeton enregistré",
+      tokenPlaceholder: "Collez un jeton pour remplacer celui enregistré",
+      tokenSave: "Enregistrer le jeton",
+      tokenRemove: "Supprimer le jeton",
+      tokenChecking: "Vérification…",
+      tokenRejected: "GitHub a rejeté ce jeton.",
+      tokenSaved: "Jeton enregistré",
+      rootTitle: "Dossier des dépôts",
+      rootDesc:
+        "Dossier contenant vos copies locales, un sous-dossier par dépôt. Sans lui chaque entrée reste inconnue.",
+      rootPlaceholder: "Dossier de vos clones locaux",
+    },
+  },
   "nav": {
     "pinnedSessions": "Épinglées",
     "pluginPages": "Plugins",
@@ -241,6 +289,7 @@ export const fr = {
     "pluginEntries": "Pages de plugins",
     "primary": "Navigation principale",
     "pluginMarket": "Catalogue de plugins",
+    repositories: "Dépôts",
     "home": "Accueil",
     "newTask": "Nouvelle tâche",
     "newProject": "Nouveau projet",
@@ -1198,6 +1247,7 @@ export const fr = {
       newTask: "Nouvelle tâche",
       scheduled: "Planifiées",
       pluginMarket: "Marketplace de plugins",
+      repositories: "Dépôts",
       pinnedSessions: "Sessions épinglées",
       sessions: "Récents",
       sessionSort: "Bouton de tri",

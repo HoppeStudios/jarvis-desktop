@@ -232,6 +232,54 @@ export const de = {
     failed: "Diese Seite konnte nicht geladen werden. Prüfe, ob das Plugin noch läuft, und versuche es erneut.",
     retry: "Erneut versuchen",
   },
+  repositories: {
+    title: "Repositories",
+    subtitle: "HoppeStudios-Repositories und wie aktuell deine lokalen Kopien sind.",
+    refresh: "Aktualisieren",
+    checking: "GitHub wird geprüft …",
+    empty: "Keine Repositories gefunden.",
+    loadFailed: "Die Repository-Liste konnte nicht geladen werden.",
+    tokenNote:
+      "Ohne GitHub-Token gilt das öffentliche Kontingent. Hinterlege in den Einstellungen einen Token, um es zu erhöhen.",
+    noRoot:
+      "Es ist kein Repository-Ordner festgelegt, daher können lokale Kopien nicht verglichen werden. Lege einen in den Einstellungen fest.",
+    lastChecked: "Geprüft {{time}}",
+    neverChecked: "Noch nicht geprüft",
+    openOnGitHub: "Auf GitHub öffnen",
+    status: {
+      current: "Aktuell",
+      outdated: "Update verfügbar",
+      missing: "Nicht installiert",
+      unknown: "Unbekannt",
+      excluded: "Archiviert",
+    },
+    action: {
+      update: "Aktualisieren",
+      install: "Installieren",
+      open: "Öffnen",
+    },
+    updatePrompt:
+      "Aktualisiere den lokalen Checkout von {{fullName}} in {{path}}. Rufe von origin ab und bringe {{path}} per Fast-Forward auf origin/{{branch}}. Erhalte nicht committete Änderungen: nie zurücksetzen, nie erzwingen, nie rebasen — und brich ab und berichte, wenn der Checkout lokale Änderungen enthält oder abgewichen ist. Wenn der Wartungsmechanismus unter %LOCALAPPDATA%\\HoppeRepoSync dieses Repository bereits abdeckt, bevorzuge ihn. Melde am Ende den neuen HEAD.",
+    installPrompt:
+      "Installiere das Repository {{name}} von Hoppe Studios: klone {{url}} nach {{path}} und richte es gemäß der README- und Publishing-Anweisungen des Repositorys ein. Berichte, was installiert wurde und wo.",
+    settings: {
+      tokenTitle: "GitHub-Token",
+      tokenDesc:
+        "Optional. Wird verschlüsselt auf diesem PC gespeichert und nur zum Lesen der HoppeStudios-Repository-Liste verwendet.",
+      tokenSet: "Token gespeichert",
+      tokenUnset: "Kein Token gespeichert",
+      tokenPlaceholder: "Token einfügen, um den gespeicherten zu ersetzen",
+      tokenSave: "Token speichern",
+      tokenRemove: "Token entfernen",
+      tokenChecking: "Wird geprüft …",
+      tokenRejected: "GitHub hat diesen Token abgelehnt.",
+      tokenSaved: "Token gespeichert",
+      rootTitle: "Repository-Ordner",
+      rootDesc:
+        "Ordner mit deinen lokalen Checkouts, pro Repository ein Unterordner. Ohne ihn bleibt jeder Eintrag unbekannt.",
+      rootPlaceholder: "Ordner mit deinen lokalen Klonen",
+    },
+  },
   "nav": {
     "pinnedSessions": "Angeheftet",
     "pluginPages": "Plugins",
@@ -241,6 +289,7 @@ export const de = {
     "pluginEntries": "Plugin-Seiten",
     "primary": "Hauptnavigation",
     "pluginMarket": "Plugin-Marktplatz",
+    repositories: "Repositories",
     "home": "Startseite",
     "newTask": "Neue Aufgabe",
     "newProject": "Neues Projekt",
@@ -1198,6 +1247,7 @@ export const de = {
       newTask: "Neue Aufgabe",
       scheduled: "Geplant",
       pluginMarket: "Plugin-Marktplatz",
+      repositories: "Repositories",
       pinnedSessions: "Angeheftete Sitzungen",
       sessions: "Zuletzt",
       sessionSort: "Sortierschaltfläche",

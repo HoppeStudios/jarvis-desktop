@@ -8,7 +8,7 @@ import {
   useHasSidebarPluginEntries,
 } from "../features/plugin-pages/SidebarPluginEntries";
 import { useAppStore } from "../stores/app-store";
-import { IconClock, IconNewSession, IconPlug, IconSettings } from "./icons";
+import { IconClock, IconNewSession, IconPlug, IconRepo, IconSettings } from "./icons";
 import { cx, TooltipButton } from "./ui";
 
 /**
@@ -38,6 +38,7 @@ export function SidebarPrimaryNav({
   const showScheduled =
     scheduledTasksEnabled && sidebarModuleVisible(modules, "scheduled");
   const showPluginMarket = sidebarModuleVisible(modules, "pluginMarket");
+  const showRepositories = sidebarModuleVisible(modules, "repositories");
   const showPluginEntries = useHasSidebarPluginEntries();
   const openPluginMarket = () => {
     usePluginBrowseState.getState().setTab("market");
@@ -45,7 +46,15 @@ export function SidebarPrimaryNav({
   };
 
   // Hiding every built-in destination must not hide plugin entries.
-  if (!showNewTask && !showScheduled && !showPluginMarket && !showPluginEntries) return null;
+  if (
+    !showNewTask &&
+    !showScheduled &&
+    !showPluginMarket &&
+    !showRepositories &&
+    !showPluginEntries
+  ) {
+    return null;
+  }
 
   return (
     <nav className="sidebar-primary-nav" aria-label={t("nav.primary")}>
@@ -97,6 +106,27 @@ export function SidebarPrimaryNav({
         >
           <IconPlug size={15} aria-hidden />
           <span className="sidebar-primary-label">{t("nav.pluginMarket")}</span>
+        </button>
+      )}
+      {showRepositories && (
+        <button
+          type="button"
+          className={cx("sidebar-primary-item", page === "repositories" && "active")}
+          data-nav="repositories"
+          aria-current={page === "repositories" ? "page" : undefined}
+          onClick={() => {
+            onBeforeNavigate?.();
+            // A second activation returns to where the user came from.
+            if (page === "repositories") {
+              if (canNavBack()) navBack();
+              else setPage("chat");
+              return;
+            }
+            setPage("repositories");
+          }}
+        >
+          <IconRepo size={15} aria-hidden />
+          <span className="sidebar-primary-label">{t("nav.repositories")}</span>
         </button>
       )}
       {showPluginEntries && <SidebarPluginEntries onBeforeNavigate={onBeforeNavigate} />}

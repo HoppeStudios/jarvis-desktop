@@ -241,6 +241,54 @@ export const tr = {
     failed: "Bu sayfa yüklenemedi. Eklentinin hâlâ çalıştığından emin olun ve yeniden deneyin.",
     retry: "Yeniden dene",
   },
+  repositories: {
+    title: "Depolar",
+    subtitle: "HoppeStudios depoları ve yerel kopyalarınızın güncellik durumu.",
+    refresh: "Yenile",
+    checking: "GitHub denetleniyor…",
+    empty: "Depo bulunamadı.",
+    loadFailed: "Depo listesi yüklenemedi.",
+    tokenNote:
+      "GitHub jetonu olmazsa genel sınır geçerlidir. Artırmak için Ayarlar'dan bir jeton ekleyin.",
+    noRoot:
+      "Depo klasörü belirlenmemiş, bu yüzden yerel kopyalar karşılaştırılamıyor. Ayarlar'dan bir klasör belirleyin.",
+    lastChecked: "{{time}} denetlendi",
+    neverChecked: "Henüz denetlenmedi",
+    openOnGitHub: "GitHub'da aç",
+    status: {
+      current: "Güncel",
+      outdated: "Güncelleme var",
+      missing: "Kurulu değil",
+      unknown: "Bilinmiyor",
+      excluded: "Arşivlenmiş",
+    },
+    action: {
+      update: "Güncelle",
+      install: "Kur",
+      open: "Aç",
+    },
+    updatePrompt:
+      "{{path}} konumundaki {{fullName}} yerel kopyasını güncelle. origin'den çek ve {{path}} klasörünü fast-forward ile origin/{{branch}} durumuna getir. Gönderilmemiş çalışmayı koru: asla reset, asla force, asla rebase uygulama; yerel değişiklik varsa veya kopya ayrıldıysa dur ve bildir. %LOCALAPPDATA%\\HoppeRepoSync bakım mekanizması bu depoyu zaten kapsıyorsa onu tercih et. Sonda yeni HEAD'i bildir.",
+    installPrompt:
+      "Hoppe Studios'taki {{name}} deposunu kur: {{url}} adresini {{path}} klasörüne klonla, sonra depoyu kendi README ve yayımlama talimatlarına göre kur. Neyin nereye kurulduğunu bildir.",
+    settings: {
+      tokenTitle: "GitHub jetonu",
+      tokenDesc:
+        "İsteğe bağlı. Bu PC'de şifreli saklanır ve yalnızca HoppeStudios depo listesini okumak için kullanılır.",
+      tokenSet: "Jeton saklanıyor",
+      tokenUnset: "Saklanan jeton yok",
+      tokenPlaceholder: "Saklanan jetonu değiştirmek için bir jeton yapıştır",
+      tokenSave: "Jetonu sakla",
+      tokenRemove: "Jetonu kaldır",
+      tokenChecking: "Denetleniyor…",
+      tokenRejected: "GitHub bu jetonu reddetti.",
+      tokenSaved: "Jeton saklandı",
+      rootTitle: "Depo klasörü",
+      rootDesc:
+        "Yerel kopyalarını tutan klasör, depo başına bir alt klasör. Olmazsa her kayıt bilinmiyor kalır.",
+      rootPlaceholder: "Yerel klonlarının bulunduğu klasör",
+    },
+  },
   nav: {
     "pinnedSessions": "Sabitlenmiş",
     "pluginPages": "Eklentiler",
@@ -250,6 +298,7 @@ export const tr = {
     "pluginEntries": "Eklenti sayfaları",
     primary: "Ana gezinme",
     pluginMarket: "Eklenti pazarı",
+    repositories: "Depolar",
     home: "Ana sayfa",
     newTask: "Yeni görev",
     newProject: "Yeni proje",
@@ -1203,6 +1252,7 @@ export const tr = {
       newTask: "Yeni görev",
       scheduled: "Zamanlanmış",
       pluginMarket: "Eklenti pazarı",
+      repositories: "Depolar",
       pinnedSessions: "Sabitlenmiş oturumlar",
       sessions: "Son oturumlar",
       sessionSort: "Sıralama düğmesi",

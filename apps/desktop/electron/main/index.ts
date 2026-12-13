@@ -47,6 +47,7 @@ import {
 } from "./models-dev-catalog";
 import { VendorOAuth } from "./oauth";
 import { AppUpdaterController } from "./updater";
+import { RepositoryUpdatesController } from "./repository-updates";
 import {
   WINDOW_MIN_HEIGHT,
   WINDOW_MIN_WIDTH,
@@ -283,6 +284,18 @@ const updater = new AppUpdaterController({
     await host.call("settings.set", { updateDismissedVersion: version });
   },
 });
+
+/** HoppeStudios repositories page: scan local checkouts against GitHub. */
+const repositoryUpdates = new RepositoryUpdatesController({
+  logger,
+  send: sendToRenderer,
+  call: <T,>(method: string, params?: unknown): Promise<T> => {
+    const host = getHost();
+    if (!host) throw new Error("host unavailable");
+    return host.call<T>(method, params);
+  },
+});
+repositoryUpdates.start();
 
 /**
  * Vendor-account logins. Holds the pi-ai credential plumbing so tokens stay in
@@ -1048,6 +1061,7 @@ const localApps: LocalAppCatalog = {
 function registerIpc() {
   return registerIpcHandlers({
     modeServices,
+    repositoryUpdates,
     goalKeepAlive,
     restartForStorage: () => {
       shutdownState.quitConfirmed = true;

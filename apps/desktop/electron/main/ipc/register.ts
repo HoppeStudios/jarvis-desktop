@@ -27,6 +27,7 @@ import { enabledModeSkills } from "../runtime/mode-skills";
 import { GOAL_RESTORE_CONTENT, restoreGoalRun } from "../runtime/goal-restore";
 import type { GoalRestoreHook } from "../runtime/goal-recovery";
 import { registerProviderIpc } from "./provider-ipc";
+import { registerRepositoryUpdatesIpc } from "./repository-updates-ipc";
 import { registerScheduledIpc } from "./scheduled-ipc";
 import { registerSessionIpc } from "./session-ipc";
 import { getCodexChatBridge } from "../codex/codex-chat-bridge";
@@ -106,6 +107,8 @@ export type RegisterIpcDependencies = {
   respondLifecycleDialog: (senderWindowId: number, requestId: unknown, choice: LifecycleDialogChoice) => boolean;
   /** The goal bar's keep-alive flag; without it the toggle is inert. */
   goalKeepAlive?: import("../runtime/goal-keepalive").GoalKeepAlive;
+  /** HoppeStudios repository-updates scanner backing the repositories page. */
+  repositoryUpdates: import("../repository-updates").RepositoryUpdatesController;
   [name: string]: any;
 };
 
@@ -307,6 +310,10 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
       setCacheWarmingViewingSession(cacheWarming ? id : null);
     },
     sendToRenderer,
+  });
+  registerRepositoryUpdatesIpc({
+    registrar,
+    repositoryUpdates: dependencies.repositoryUpdates,
   });
   registerSidebarCollaborationIpc(registrar, getHost);
   registerSessionIpc({

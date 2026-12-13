@@ -165,6 +165,12 @@ export type AppSettings = {
    */
   replyFontFamily?: string;
   /**
+   * Folder that holds the local checkouts the Repositories page compares
+   * against GitHub. Absent and `""` both mean unset, which makes every entry
+   * report `unknown` until a folder is chosen.
+   */
+  repositoryUpdatesRoot?: string;
+  /**
    * Code/monospace font stack (CSS `font-family` value) applied to
    * `--font-mono`, independent of `fontFamily`, which styles the interface.
    * Absent and `""` both mean the bundled JetBrains Mono token stack, so a
@@ -403,6 +409,7 @@ export type SidebarModuleId =
   | "newTask"
   | "scheduled"
   | "pluginMarket"
+  | "repositories"
   | "pinnedSessions"
   | "sessions"
   | "sessionSort"

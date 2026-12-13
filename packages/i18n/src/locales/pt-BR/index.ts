@@ -231,6 +231,54 @@ export const ptBR = {
     failed: "Não foi possível carregar esta página. Verifique se o plugin ainda está em execução e tente novamente.",
     retry: "Tentar novamente",
   },
+  repositories: {
+    title: "Repositórios",
+    subtitle: "Repositórios do HoppeStudios e o estado das suas cópias locais.",
+    refresh: "Atualizar",
+    checking: "Verificando o GitHub…",
+    empty: "Nenhum repositório encontrado.",
+    loadFailed: "Não foi possível carregar a lista de repositórios.",
+    tokenNote:
+      "Sem um token do GitHub vale o limite público. Adicione um nas Configurações para aumentá-lo.",
+    noRoot:
+      "Nenhuma pasta de repositórios definida, então as cópias locais não podem ser comparadas. Defina uma nas Configurações.",
+    lastChecked: "Verificado {{time}}",
+    neverChecked: "Ainda não verificado",
+    openOnGitHub: "Abrir no GitHub",
+    status: {
+      current: "Em dia",
+      outdated: "Atualização disponível",
+      missing: "Não instalado",
+      unknown: "Desconhecido",
+      excluded: "Arquivado",
+    },
+    action: {
+      update: "Atualizar",
+      install: "Instalar",
+      open: "Abrir",
+    },
+    updatePrompt:
+      "Atualize a cópia local de {{fullName}} em {{path}}. Busque do origin e avance {{path}} até origin/{{branch}} com fast-forward. Preserve o trabalho não enviado: nunca reset, nunca force e nunca rebase, e pare e informe se a cópia tem alterações locais ou divergiu. Se o mecanismo de manutenção de %LOCALAPPDATA%\\HoppeRepoSync já cobre este repositório, prefira-o. Informe o novo HEAD ao final.",
+    installPrompt:
+      "Instale o repositório {{name}} do Hoppe Studios: clone {{url}} em {{path}} e configure-o seguindo as instruções do README e de publicação do próprio repositório. Informe o que foi instalado e onde.",
+    settings: {
+      tokenTitle: "Token do GitHub",
+      tokenDesc:
+        "Opcional. Guardado criptografado neste PC e usado só para ler a lista de repositórios do HoppeStudios.",
+      tokenSet: "Token guardado",
+      tokenUnset: "Nenhum token guardado",
+      tokenPlaceholder: "Cole um token para substituir o guardado",
+      tokenSave: "Guardar token",
+      tokenRemove: "Remover token",
+      tokenChecking: "Verificando…",
+      tokenRejected: "O GitHub rejeitou este token.",
+      tokenSaved: "Token guardado",
+      rootTitle: "Pasta de repositórios",
+      rootDesc:
+        "Pasta com suas cópias locais, uma subpasta por repositório. Sem ela cada entrada fica desconhecida.",
+      rootPlaceholder: "Pasta com seus clones locais",
+    },
+  },
   nav: {
     pinnedSessions: "Fixadas",
     pluginPages: "Plugins",
@@ -240,6 +288,7 @@ export const ptBR = {
     pluginEntries: "Páginas de plugins",
     primary: "Navegação principal",
     pluginMarket: "Mercado de plugins",
+    repositories: "Repositórios",
     home: "Início",
     newTask: "Nova tarefa",
     newProject: "Novo projeto",
@@ -1194,6 +1243,7 @@ export const ptBR = {
       newTask: "Nova tarefa",
       scheduled: "Agendadas",
       pluginMarket: "Marketplace de plugins",
+      repositories: "Repositórios",
       pinnedSessions: "Sessões fixadas",
       sessions: "Recentes",
       sessionSort: "Botão de ordenar",
