@@ -7918,9 +7918,29 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     context = this.rebuiltAgentContext();
     const postCompactionBudget = this.contextBudget(context.messages);
     if (postCompactionBudget.tokens >= postCompactionBudget.hardLimit) {
-      throw new Error(
-        "CONTEXT_COMPACTION_FAILED: checkpoint remained above the safe model context budget",
+      // A checkpoint that still does not fit must not dead-end the turn the
+      // way an exhausted retry loop did: route it through the retained-tail
+      // recovery, which shrinks the window and the carried summary instead of
+      // failing, exactly like an oversized checkpoint build (#checkpoint_oversized).
+      if (this.compactionAborted) {
+        throw new Error("Turn aborted while compacting context");
+      }
+      const recovered = await this.recoverCompactionFailure(
+        this.entriesWithCompaction(),
+        postCompactionBudget,
+        "threshold",
+        false,
+        undefined,
+        "The checkpoint remained above the safe model context budget",
+        retentionMode,
+        "checkpoint_oversized",
       );
+      if (!recovered) {
+        throw new Error(
+          "CONTEXT_COMPACTION_FAILED: checkpoint remained above the safe model context budget",
+        );
+      }
+      context = this.rebuiltAgentContext();
     }
     return { context };
   }
