@@ -16,6 +16,14 @@ Install its `restart-headless.pyw`, `register-headless-task.ps1`,
 `install-asar-swap.ps1` and restart script as a set. Register tasks through the
 headless registrar. Never restore a task action that directly launches console
 PowerShell. Preserve drafts and active work before triggering a restart.
+Two payloads live beside the archive rather than inside it, so the archive swap
+alone does not ship them. `resources\bin\pi-desktop-host-core.exe` is replaced by
+`install-asar-swap.ps1 -HostBinary` after `cargo build --release -p host-core`.
+`resources\agent-runtime\` is the bundled sidecar (`pnpm --filter
+@pi-desktop/agent-runtime bundle` writes `packages\agent-runtime\dist-bundle\`);
+copy the whole directory — `sidecar.js`, `chunks\` and `package.json` — because
+every source change renames the chunks. Its files are not held open, so it can be
+replaced while the app runs.
 
 After relaunch, independently verify the installed archive hash, a native Codex
 shared history, an unlinked local Qwen history with its original provider and

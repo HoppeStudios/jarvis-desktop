@@ -19,10 +19,20 @@ export function ComposerPermissionPicker({t, mode, composerPermissionMode,
   onCloseOtherMenus: () => void;
   onSelect: (mode: GlobalPermissionMode) => void | Promise<void>;
 }) {
+  const permissive =
+    composerPermissionMode === "auto" || composerPermissionMode === "allow-everything";
+  const showWarning =
+    (mode === "goal" && permissive) || (mode === "plan" && permissive);
+  const warningText =
+    mode === "goal" ? t("goal.autoWarning") : t("plan.autoWarning");
+  const tooltip = showWarning
+    ? `${t("chat.permissionMode")} · ${warningText}`
+    : t("chat.permissionMode");
+
   return (
         <AnchoredMenu
           className="composer-permission"
-          open={permissionOpen && mode !== "goal"}
+          open={permissionOpen}
           onClose={() => setPermissionOpen(false)}
           menuClassName="composer-permission-menu"
           label={t("chat.permissionMode")}
@@ -34,23 +44,11 @@ export function ComposerPermissionPicker({t, mode, composerPermissionMode,
               ref={ref}
               type="button"
               className={`icon-btn mode-chip ${permissionOpen ? "active" : ""}`}
-              tooltip={
-                mode === "goal"
-                  ? `${t("chat.permissionMode")} · ${t("goal.autoWarning")}`
-                  : mode === "plan" && composerPermissionMode === "auto"
-                    ? `${t("chat.permissionMode")} · ${t("plan.autoWarning")}`
-                    : t("chat.permissionMode")
-              }
-              ariaLabel={
-                mode === "goal"
-                  ? `${t("chat.permissionMode")} · ${t("goal.autoWarning")}`
-                  : mode === "plan" && composerPermissionMode === "auto"
-                    ? `${t("chat.permissionMode")} · ${t("plan.autoWarning")}`
-                    : t("chat.permissionMode")
-              }
-              aria-haspopup={mode === "goal" ? undefined : "menu"}
-              aria-expanded={mode === "goal" ? false : permissionOpen}
-              disabled={controlsBlocked || mode === "goal"}
+              tooltip={tooltip}
+              ariaLabel={tooltip}
+              aria-haspopup="menu"
+              aria-expanded={permissionOpen}
+              disabled={controlsBlocked}
               onClick={() => {
                 onCloseOtherMenus();
                 setPermissionOpen((open) => !open);

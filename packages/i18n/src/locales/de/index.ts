@@ -1947,6 +1947,7 @@ sklm: {
     "permissionModeAsk": "Immer nachfragen",
     "permissionModeAcceptEdits": "Änderungen automatisch akzeptieren",
     "permissionModeAuto": "Vollautomatisch",
+    "permissionModeAllowEverything": "Alles erlauben",
     "closeBehaviorTitle": "Schließverhalten",
     "closeBehaviorDesc": "Was passiert, wenn Sie das Hauptfenster schließen? macOS behält die App immer im Dock.",
     "closeBehaviorTray": "In der Taskleiste schließen",

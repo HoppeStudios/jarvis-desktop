@@ -27,7 +27,10 @@ import {
   type ModelBinding,
   type ModelInfo,
   modelWireIdsEqual,
+  normalizeGlobalPermissionMode,
   normalizeMode,
+  PERMISSION_MODES,
+  type PermissionMode,
   type Risk,
   type SessionThinkingLevel,
   ErrorCodes as SharedErrorCodes,
@@ -57,6 +60,30 @@ const ErrorCodes = {
   PLAN_EXECUTION_INTERRUPTED: "PLAN_EXECUTION_INTERRUPTED",
   PLAN_PERMISSION_MODE_REQUIRED: "PLAN_PERMISSION_MODE_REQUIRED",
 } as const;
+
+/**
+ * The session's effective permission mode, resolved exactly the way host-core
+ * resolves it (D115): the durable per-session value wins unless it is
+ * `inherit`, in which case the global default decides and an unusable value
+ * falls back to `ask`. The Host owns the stored value, so this only carries
+ * it to the layers that would otherwise hard-deny by mode name alone. Nothing
+ * downstream reads any value other than the exact `allow-everything` string,
+ * so an unresolved or `inherit` session behaves exactly as before.
+ */
+function effectivePermissionMode(session: unknown, settings: unknown): PermissionMode {
+  const stored = (session as { permissionMode?: unknown } | null)?.permissionMode;
+  if (
+    typeof stored === "string" &&
+    stored !== "inherit" &&
+    (PERMISSION_MODES as readonly string[]).includes(stored)
+  ) {
+    return stored as PermissionMode;
+  }
+  return normalizeGlobalPermissionMode(
+    (settings as { defaultPermissionMode?: unknown } | null)?.defaultPermissionMode,
+    "ask",
+  );
+}
 
 export type SessionLaunchRuntimeDependencies = {
   runtimeState: RuntimeState;
@@ -858,6 +885,10 @@ export function createSessionLaunchRuntime({
       sidecarParams: {
         sessionId,
         pluginModelContextEnabled: true,
+        // Every turn carries the session's effective permission mode so the
+        // runtime and the plugin gate can honour an explicit `allow-everything`
+        // opt-in instead of denying by mode name alone.
+        permissionMode: effectivePermissionMode(session, settings),
         mode,
         ...(overrides.turnId ? { turnId: overrides.turnId } : {}),
         thinkingLevel,

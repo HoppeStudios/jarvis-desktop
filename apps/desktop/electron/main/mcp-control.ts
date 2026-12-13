@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { isIP } from "node:net";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { PERMISSION_MODES } from "@pi-desktop/shared";
 import { SESSION_COLLABORATION_OPERATIONS } from "./session-collaboration-control";
 import { markAutomationRequest } from "./runtime/user-message-provenance";
 import { validateGeneralSettingsPatch } from "./general-settings";
@@ -371,7 +372,7 @@ const CORE_TOOL_SPECS = [
       providerId: stringSchema(),
       modelId: stringSchema(),
       thinkingLevel: { type: "string", enum: ["off", "minimal", "low", "medium", "high", "xhigh", "max"] },
-      permissionMode: { type: "string", enum: ["inherit", "ask", "accept-edits", "auto"] },
+      permissionMode: { type: "string", enum: [...PERMISSION_MODES] },
       confirm: booleanSchema("Required acknowledgement, including permission-mode changes."),
     }, ["id", "mode", "confirm"]),
     "session/configure",

@@ -1937,6 +1937,7 @@ sklm: {
     permissionModeAsk: "每次询问",
     permissionModeAcceptEdits: "自动接受编辑",
     permissionModeAuto: "全自动",
+    permissionModeAllowEverything: "允许一切",
     closeBehaviorTitle: "关闭行为",
     closeBehaviorDesc: "关闭主窗口时发生什么。macOS 始终会将应用保留在 Dock 中。",
     closeBehaviorTray: "关闭到托盘",

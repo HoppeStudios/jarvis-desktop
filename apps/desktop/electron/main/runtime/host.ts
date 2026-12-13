@@ -186,6 +186,12 @@ export function createHostRuntime({
           toolName: string;
           args: unknown;
           mode?: string;
+          /**
+           * The session's effective permission mode, sent by host-core so the
+           * plugin runtime can honour the `allow-everything` opt-in instead of
+           * denying by mode name alone (D115).
+           */
+          permissionMode?: string;
         };
         const projectPath = q.sessionId
           ? (sessionProjects.get(q.sessionId) ?? null)
@@ -294,6 +300,10 @@ export function createHostRuntime({
                 sessionId: q.sessionId,
                 turnId: q.turnId,
                 mode: sessionMode,
+                // Only the explicit opt-in crosses: every other permission
+                // mode leaves the plugin gate exactly as it was (D115).
+                permissionMode:
+                  q.permissionMode === "allow-everything" ? "allow-everything" : undefined,
                 modelKey,
                 thinkingLevel,
               });

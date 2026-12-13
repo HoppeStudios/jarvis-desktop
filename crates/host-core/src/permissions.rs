@@ -157,8 +157,10 @@ impl PermissionManager {
     /// `permission_mode` is the already-resolved effective mode — the
     /// caller collapses `inherit` against the global default before calling.
     /// The contract modes' hard deny for unavailable tools stays above every
-    /// permission mode: `auto` cannot re-enable Write/Edit/plugins in Plan or
-    /// Goal.
+    /// permission mode except one: `auto` cannot re-enable Write/Edit/plugins
+    /// in Plan or Goal, and neither can any other mode. `allow-everything` is
+    /// the single deliberate opt-in that lifts the allowlist as well, so a
+    /// Plan or Goal session in that mode reaches the tools Agent mode does.
     #[cfg(test)]
     pub fn evaluate_auto_with_permission_mode(
         &self,
@@ -211,13 +213,24 @@ impl PermissionManager {
         // intentionally precedes low-risk classification, auto, grants, and
         // scratch paths, and covers Goal as well as Plan (D198).
         //
+        // `allow-everything` is the one mode that also lifts it. Selecting it
+        // is an explicit human decision made in the composer, so a Plan or
+        // Goal session in that mode is no longer held to the read/inspect
+        // allowlist; it falls through to the ordinary risk classification
+        // below, where `allow-everything` admits every risk. Every other
+        // permission mode keeps the hard deny above it.
+        //
         // Plugin tools get a narrow carve-out: a plugin may declare a
         // non-empty `planSafeActions` list (ADR 0211). When the runtime
         // forwards that list, host-core admits the plugin tool in
         // contract modes and the plugin-runtime enforces the per-action
         // restriction at execute time. Without the list the plugin tool
         // stays Plan-denied, exactly as ADR 0052 / ADR 0053 require.
-        if crate::sessions::is_contract_mode(mode) && !Self::plan_mode_allows(tool_name) {
+        let contract_allowlist_applies = permission_mode != "allow-everything";
+        if contract_allowlist_applies
+            && crate::sessions::is_contract_mode(mode)
+            && !Self::plan_mode_allows(tool_name)
+        {
             if tool_name.starts_with("plugin_") {
                 if let Some(actions) = plan_safe_actions {
                     if !actions.is_empty() {
@@ -588,6 +601,92 @@ mod tests {
             pm.evaluate_auto_with_permission_mode("s", "Bash", "goal", "auto", &no_grants()),
             Some(PermissionDecision::AllowOnce)
         );
+    }
+
+    /// `allow-everything` is the deliberate opt-in that also lifts the
+    /// contract modes' tool allowlist (D115 / ADR 0052). Every other mode
+    /// keeps the hard deny, so this test pins both halves.
+    #[test]
+    fn allow_everything_lifts_the_contract_allowlist_in_plan_and_goal() {
+        let pm = PermissionManager::default();
+        let mut grants = HashMap::new();
+        grants.insert(
+            "s".to_string(),
+            vec!["Write".to_string(), "plugin_x_run".to_string()],
+        );
+        for contract in ["plan", "goal"] {
+            for tool in [
+                "Write",
+                "Edit",
+                "TodoWrite",
+                "mcp_srv_tool",
+                "plugin_x_run",
+                "unknown",
+            ] {
+                assert_eq!(
+                    pm.evaluate_auto_with_permission_mode_and_risk_and_path(
+                        PermissionEvaluationParams {
+                            session_id: "s",
+                            tool_name: tool,
+                            mode: contract,
+                            permission_mode: "allow-everything",
+                            session_grants: &grants,
+                            declared_risk: None,
+                            requires_external_path_permission: false,
+                            plan_safe_actions: None,
+                        },
+                    ),
+                    Some(PermissionDecision::AllowOnce),
+                    "{contract} + allow-everything must admit {tool}"
+                );
+                for mode in ["ask", "accept-edits", "auto"] {
+                    assert_eq!(
+                        pm.evaluate_auto_with_permission_mode_and_risk_and_path(
+                            PermissionEvaluationParams {
+                                session_id: "s",
+                                tool_name: tool,
+                                mode: contract,
+                                permission_mode: mode,
+                                session_grants: &grants,
+                                declared_risk: None,
+                                requires_external_path_permission: false,
+                                plan_safe_actions: None,
+                            },
+                        ),
+                        Some(PermissionDecision::Deny),
+                        "{contract} + {mode} must still deny {tool}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// The allowlist lift does not narrow the outside-path rule: a contract
+    /// session in `allow-everything` may also reach a path outside the
+    /// workspace without a card, exactly as in Agent mode.
+    #[test]
+    fn allow_everything_admits_external_paths_in_contract_modes() {
+        let pm = PermissionManager::default();
+        for contract in ["plan", "goal"] {
+            for mode in ["allow-everything", "auto"] {
+                assert_eq!(
+                    pm.evaluate_auto_with_permission_mode_and_risk_and_path(
+                        PermissionEvaluationParams {
+                            session_id: "s",
+                            tool_name: "Read",
+                            mode: contract,
+                            permission_mode: mode,
+                            session_grants: &no_grants(),
+                            declared_risk: None,
+                            requires_external_path_permission: true,
+                            plan_safe_actions: None,
+                        },
+                    ),
+                    Some(PermissionDecision::AllowOnce),
+                    "{contract} + {mode} outside the workspace"
+                );
+            }
+        }
     }
 
     #[test]

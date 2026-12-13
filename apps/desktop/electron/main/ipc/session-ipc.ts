@@ -13,6 +13,7 @@ import {
   isModeId,
   type ModelConfigImportDraft,
   type Mode,
+  type PermissionMode,
   type SessionThinkingLevel,
 } from "@pi-desktop/shared";
 import {
@@ -728,7 +729,7 @@ export function registerSessionIpc({
         providerId?: string;
         modelId?: string;
         thinkingLevel?: SessionThinkingLevel;
-        permissionMode?: "inherit" | "ask" | "accept-edits" | "auto";
+        permissionMode?: PermissionMode;
         fastMode?: boolean;
       },
     ) => {

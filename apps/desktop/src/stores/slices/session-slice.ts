@@ -974,6 +974,12 @@ export function createSessionSlice({
             config,
           ),
         );
+        // Stamp this queued write as well: a running turn keeps firing list
+        // reads (plan `inactive` states, queued prompts, turn events), so a
+        // snapshot committed mid-run still looks fresh for these fields and
+        // snaps the chip back to the Host's old mode before the Host ever
+        // sees the queued configuration.
+        runtime.noteSessionConfiguration(sessionId);
         set((state) => ({
           sessions: state.sessions.map((session) =>
             session.id === sessionId

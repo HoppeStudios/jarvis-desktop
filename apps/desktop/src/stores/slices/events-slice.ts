@@ -189,6 +189,14 @@ export function createEventsSlice({
         const executionActive = isActivePlanExecution(checkpoint);
         const planExecutionWasActive = isActivePlanExecution(previousCheckpoint);
         const planExecutionRunChanged = executionActive || planExecutionWasActive;
+        // A local pick the user queued for the Host (a mode chip switch during
+        // the turn) outranks the planning projection: rewriting the mode here
+        // would recompute it from the planning state and snap the chip back
+        // before the queued configuration ever reaches the Host. Everything
+        // else in this projection still lands.
+        const configurationQueued = runtime.pendingSessionConfigurations.has(
+          event.sessionId,
+        );
         return {
           planningStates: {
             ...state.planningStates,
@@ -209,11 +217,13 @@ export function createEventsSlice({
             state.activeSessionId === event.sessionId && planExecutionRunChanged
               ? executionActive
               : state.isRunning,
-          sessions: state.sessions.map((session) =>
-            session.id === event.sessionId
-              ? { ...session, mode: nextMode }
-              : session,
-          ),
+          sessions: configurationQueued
+            ? state.sessions
+            : state.sessions.map((session) =>
+                session.id === event.sessionId
+                  ? { ...session, mode: nextMode }
+                  : session,
+              ),
         };
       });
       projectCheckpointHistory(event.sessionId, event.proposal);

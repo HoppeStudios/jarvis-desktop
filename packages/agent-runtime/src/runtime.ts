@@ -115,6 +115,7 @@ import type {
   PlanExecution,
   PlanProposal,
   PlanningState,
+  PermissionMode,
   Risk,
   SubagentDefinition,
   SubagentRunStatus,
@@ -1130,6 +1131,12 @@ export type AgentRuntimeOptions = {
    * Without one, the builtin mapping decides the tool policy.
    */
   modeDefinition?: ModeDefinition;
+  /**
+   * Session permission mode resolved by Electron main (D115). Only the
+   * explicit `allow-everything` opt-in lifts the contract-mode tool
+   * allowlist; every other value leaves the mode's own policy untouched.
+   */
+  permissionMode?: PermissionMode;
   /** Durable host turn ID for the current prompt, used by plan identity. */
   turnId?: string;
   readPluginModelContext?: ReadPluginModelContext;
@@ -2033,6 +2040,21 @@ export class DesktopAgentRuntime {
   private infiniteProviderRetry = false;
   private backgroundJobContinuationEnabled = false;
   private fastMode = false;
+  /**
+   * Session permission mode (D115), resolved by Electron main. It is held
+   * apart from `mode`: the mode name decides the tool policy level, the
+   * permission mode decides how far the user let this session go. Only the
+   * exact `allow-everything` string changes anything here.
+   */
+  private permissionMode?: PermissionMode;
+  /**
+   * The one permission mode that is a deliberate opt-in to every tool
+   * decision. Anything else — absent, `inherit`, an unknown id — fails closed
+   * and leaves the mode's own contract intact.
+   */
+  private get allowEverythingPermission(): boolean {
+    return this.permissionMode === "allow-everything";
+  }
   private jevApiKey?: string;
   private computerUseEnabled = false;
   private codemodeEnabled = false;
@@ -2153,6 +2175,7 @@ export class DesktopAgentRuntime {
     this.infiniteProviderRetry = opts.infiniteProviderRetry === true;
     this.backgroundJobContinuationEnabled = opts.backgroundJobContinuationEnabled === true;
     this.fastMode = opts.fastMode === true;
+    this.permissionMode = opts.permissionMode;
     this.jevApiKey = opts.jevApiKey;
     this.computerUseEnabled = opts.computerUseEnabled === true;
     this.codemodeEnabled = opts.codemodeEnabled === true;
@@ -2581,6 +2604,12 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
   setFastMode(enabled: boolean): void {
     if (this.disposed) throw new Error("runtime disposed");
     this.fastMode = enabled;
+  }
+
+  /** Apply the session permission mode to a reused runtime (D115). */
+  setPermissionMode(permissionMode: PermissionMode | undefined): void {
+    if (this.disposed) throw new Error("runtime disposed");
+    this.permissionMode = permissionMode;
   }
 
   /** Refresh catalog instructions without changing the running session owner. */
@@ -4388,8 +4417,14 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     // Plugins contribute Agent tools by default. Plan/Goal modes only
     // expose plugins that declare plan-safe actions (ADR 0211); the
     // host still enforces the per-action restriction at execute time.
+    // `allow-everything` (D115) is the deliberate opt-in that also lifts this
+    // contract restriction: host-core drops the contract allowlist for that
+    // permission mode and the plugin runtime stops enforcing the plan-safe
+    // action list, so exposing only plan-safe plugins here would leave the
+    // opt-in unreachable.
+    const allowEverything = this.allowEverythingPermission;
     const visiblePluginTools =
-      agentLevel
+      agentLevel || allowEverything
         ? this.pluginTools
         : this.pluginTools.filter(
             (def) =>
@@ -4398,11 +4433,13 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
           );
     const pluginTools: AgentTool[] = visiblePluginTools.map((def) => {
       // Plan/Goal modes annotate the description so the model knows which
-      // actions it may actually call.
+      // actions it may actually call. The opt-in admits every action, so it
+      // carries no restriction to annotate.
       const baseDescription =
         def.description || `${def.name} plugin tool`;
       const description =
         !agentLevel &&
+        !allowEverything &&
         Array.isArray(def.planSafeActions) &&
         def.planSafeActions.length > 0
           ? `${baseDescription} (${this.mode} mode: only ${def.planSafeActions.join(", ")} actions)`
@@ -4638,6 +4675,11 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
   }
 
   private isToolAllowedInMode(name: string): boolean {
+    // The session's explicit `allow-everything` opt-in (D115) is the one
+    // permission mode that lifts this allowlist, mirroring host-core, which
+    // stops applying the Plan/Goal contract check for it. Every other value
+    // falls through to the mode's own policy, unchanged.
+    if (this.allowEverythingPermission) return true;
     if (this.modeState.isAgentLevel()) return true;
     // The contract level is read-only (Plan's hard deny, ADR mode-definitions
     // for every other contract mode or stage): inspection tools, plan-safe

@@ -198,6 +198,12 @@ export type RegisteredPluginTool = {
       turnId?: string;
       signal?: AbortSignal;
       mode?: "agent" | "plan" | "goal";
+      /**
+       * The session's effective permission mode, forwarded from host-core.
+       * Only the exact `allow-everything` opt-in is set; it lifts the
+       * plan-safe action restriction below (D115).
+       */
+      permissionMode?: string;
       modelKey?: string;
       thinkingLevel?: string;
     },
@@ -3117,8 +3123,15 @@ export class PluginRuntime {
           execute: async (toolArgs, ctx) => {
             // Plan/Goal mode only allows declared plan-safe actions. The
             // runtime normally hides unsafe tools from the model, but the
-            // host must still reject a stray call (ADR 0211).
-            if (ctx?.mode === "plan" || ctx?.mode === "goal") {
+            // host must still reject a stray call (ADR 0211). The session's
+            // explicit `allow-everything` permission mode is the one opt-in
+            // that lifts this restriction, exactly as host-core lifts its
+            // Plan/Goal contract allowlist for it (D115); every other
+            // permission mode keeps the check below byte for byte.
+            if (
+              (ctx?.mode === "plan" || ctx?.mode === "goal") &&
+              ctx?.permissionMode !== "allow-everything"
+            ) {
               const allowed = planSafeActions;
               if (allowed.length === 0) {
                 throw apiError(

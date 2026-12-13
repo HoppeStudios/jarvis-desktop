@@ -61,6 +61,10 @@ export function AgentBehaviorSettings({
                 label: t("settings.permissionModeAcceptEdits"),
               },
               { id: "auto", label: t("settings.permissionModeAuto") },
+              {
+                id: "allow-everything",
+                label: t("settings.permissionModeAllowEverything"),
+              },
             ]}
           />
         </SettingsRow>

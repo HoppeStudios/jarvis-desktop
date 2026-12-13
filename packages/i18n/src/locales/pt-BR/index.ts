@@ -1919,6 +1919,7 @@ export const ptBR = {
     permissionModeAsk: "Perguntar sempre",
     permissionModeAcceptEdits: "Aceitar edições automaticamente",
     permissionModeAuto: "Totalmente automático",
+    permissionModeAllowEverything: "Permitir tudo",
     closeBehaviorTitle: "Comportamento ao fechar",
     closeBehaviorDesc: "O que acontece ao fechar a janela principal. O macOS sempre mantém o app no Dock.",
     closeBehaviorTray: "Fechar para a bandeja",

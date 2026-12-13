@@ -1955,6 +1955,7 @@ sklm: {
     permissionModeAsk: "매번 묻기",
     permissionModeAcceptEdits: "편집 자동 승인",
     permissionModeAuto: "완전 자동",
+    permissionModeAllowEverything: "모두 허용",
     closeBehaviorTitle: "닫기 동작",
     closeBehaviorDesc:
       "주 창을 닫을 때의 동작입니다. macOS에서는 앱이 항상 Dock에 유지됩니다.",

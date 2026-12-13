@@ -1950,6 +1950,7 @@ sklm: {
     permissionModeAsk: "Her seferinde sor",
     permissionModeAcceptEdits: "Düzenlemeleri otomatik kabul et",
     permissionModeAuto: "Tam otomatik",
+    permissionModeAllowEverything: "Her şeye izin ver",
     closeBehaviorTitle: "Kapatma davranışı",
     closeBehaviorDesc:
       "Ana pencereyi kapattığınızda ne olur. macOS uygulamayı her zaman Dock’ta tutar.",

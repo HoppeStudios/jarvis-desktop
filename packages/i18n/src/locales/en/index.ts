@@ -1965,6 +1965,7 @@ sklm: {
     permissionModeAsk: "Ask every time",
     permissionModeAcceptEdits: "Auto-accept edits",
     permissionModeAuto: "Full auto",
+    permissionModeAllowEverything: "Allow everything",
     closeBehaviorTitle: "Close behavior",
     closeBehaviorDesc:
       "What happens when you close the main window. macOS always keeps the app in the Dock.",

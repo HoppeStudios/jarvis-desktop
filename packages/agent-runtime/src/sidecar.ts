@@ -40,6 +40,7 @@ import {
   isCommandShellOption,
   normalizeNetworkProxy,
   OAUTH_AUTH_KIND,
+  PERMISSION_MODES,
   readNdjsonLines,
 } from "@pi-desktop/shared";
 import type {
@@ -49,6 +50,7 @@ import type {
   ContextCompactionSettings,
   CommandShellOption,
   ModeTurnContext,
+  PermissionMode,
   PlanExecution,
   SessionThinkingLevel,
   UiMessage,
@@ -124,6 +126,12 @@ type RuntimeParams = {
   mode?: unknown;
   /** Definition of `mode` resolved by Electron main (ADR mode-definitions). */
   modeDefinition?: unknown;
+  /**
+   * Session permission mode resolved by Electron main (D115). Only the exact
+   * `allow-everything` opt-in changes tool policy; an unknown value is
+   * dropped, so it behaves exactly like a session that never set one.
+   */
+  permissionMode?: unknown;
   /** Durable host turn ID for the prompt currently being executed. */
   turnId?: string;
   pluginModelContextEnabled?: boolean;
@@ -168,6 +176,16 @@ type RuntimeParams = {
   sessionMessage?: SessionMessageOrigin;
   attachments?: RuntimePromptAttachment[];
 };
+
+/** A session permission mode the runtime understands; anything else is `undefined`. */
+function normalizeSessionPermissionMode(
+  value: unknown,
+): PermissionMode | undefined {
+  return typeof value === "string" &&
+    (PERMISSION_MODES as readonly string[]).includes(value)
+    ? (value as PermissionMode)
+    : undefined;
+}
 
 function write(msg: unknown) {
   process.stdout.write(JSON.stringify(msg) + "\n");
@@ -228,6 +246,9 @@ async function runtimeFor(
     ),
   });
   const thinkingLevel = normalizeThinkingLevel(params.thinkingLevel);
+  // An unrecognised permission mode is dropped rather than guessed: the
+  // runtime's policy lift keys on the exact `allow-everything` string only.
+  const permissionMode = normalizeSessionPermissionMode(params.permissionMode);
   const pluginTools = params.pluginTools ?? [];
   const pluginSkills = params.pluginSkills ?? [];
   const trustedExtensions = params.trustedExtensions ?? [];
@@ -296,6 +317,10 @@ async function runtimeFor(
     reusable.setInfiniteProviderRetry(params.infiniteProviderRetry === true);
     reusable.setBackgroundJobContinuationEnabled(params.backgroundJobContinuationEnabled === true);
     reusable.setFastMode(params.fastMode === true);
+    // Deliberately not part of the reuse-match config: a permission-mode
+    // change is applied to the cached runtime through the setter instead of
+    // forcing a rebuild.
+    reusable.setPermissionMode(permissionMode);
     reusable.setMode(mode, modeDefinition);
     return reusable;
   }
@@ -322,6 +347,7 @@ async function runtimeFor(
     sessionId,
     mode,
     modeDefinition,
+    permissionMode,
     turnId: params.turnId,
     provider,
     commandShell: params.commandShell,

@@ -1,7 +1,7 @@
 import { createServer, type ServerResponse } from "node:http";
 import { afterEach, expect, it } from "vitest";
 import { Type } from "typebox";
-import type { AgentEventEnvelope, Mode, UiMessage } from "@pi-desktop/shared";
+import type { AgentEventEnvelope, Mode, PermissionMode, UiMessage } from "@pi-desktop/shared";
 import { DesktopAgentRuntime } from "./runtime.js";
 import type { RuntimeProviderConfig } from "./provider-binding.js";
 import { modeToolDenial, withModeExecutionGuard } from "./mode-tool-access.js";
@@ -124,3 +124,84 @@ it("an old tool reference rechecks the current mode and resumes normal execution
   await tool.execute("allowed", {});
   expect(calls).toBe(1);
 });
+
+type ToolSpec = { name?: string; description?: string };
+
+/**
+ * The declarations a contract-mode turn sends for one session permission
+ * mode. The mode execution guard stamps its denial into the tool
+ * description, so the provider-visible list is a direct read of the
+ * runtime's mode tool gate without executing anything.
+ */
+async function contractToolDeclarations(
+  mode: Mode,
+  permissionMode?: PermissionMode,
+): Promise<ToolSpec[]> {
+  const requests: Array<{ tools: ToolSpec[] }> = [];
+  let firstReceived!: () => void;
+  const received = new Promise<void>((resolve) => { firstReceived = resolve; });
+  const server = createServer(async (req, res) => {
+    let raw = "";
+    for await (const part of req) raw += part;
+    requests.push(JSON.parse(raw) as { tools: ToolSpec[] });
+    if (requests.length === 1) firstReceived();
+    respond(res);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  cleanups.push(async () => { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); });
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("fixture address missing");
+  const baseUrl = `http://127.0.0.1:${address.port}/v1`;
+  const provider: RuntimeProviderConfig = {
+    id: "fixture", name: "Fixture", baseUrl, modelId: "fixture", apiKey: "fixture-not-real", apiStyle: "responses",
+    supportsReasoning: false, supportedThinkingLevels: ["off"],
+    modelConfig: { source: "generic", name: "Fixture", baseUrl, reasoning: false, input: ["text"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200000, maxTokens: 2000 },
+  };
+  const events: AgentEventEnvelope[] = [];
+  const runtime = new DesktopAgentRuntime({
+    sessionId: "fixture", mode: "agent", provider, history: [], thinkingLevel: "off",
+    ...(permissionMode ? { permissionMode } : {}),
+    compactionSettings: { enabled: false, reserveTokens: 0, keepRecentTokens: 0 },
+    commandShell: { id: "bash", label: "Bash", dialect: "posix", available: true, isDefault: true },
+    host: { call: async <T>(method: string): Promise<T> => {
+      if (method === "tools.fileBatchCapabilities") return { version: 1, supported: false } as T;
+      if (method === "session.appendMessage") return undefined as T;
+      throw new Error(`unexpected host call ${method}`);
+    }, onNotification: () => () => {} },
+    onEvent: (event) => { events.push(event); },
+  });
+  runtime.setMode(mode);
+  const pending = runtime.prompt("Only discuss the plan.");
+  cleanups.push(async () => { await runtime.dispose(); await pending.catch(() => undefined); });
+  await received;
+  await pending;
+  expect(events.some((event) => event.event.type === "error")).toBe(false);
+  return requests[0].tools;
+}
+
+it.each(["plan", "goal"] as const)(
+  "%s denies Write and Edit until the session sets the allow-everything permission mode",
+  async (mode) => {
+    const editingTools = ["Write", "Edit"];
+    const denialFor = (name: string) => `${name} is not allowed in ${mode} mode`;
+    // Fail closed: no permission mode at all, and every other mode id, keep
+    // today's restriction byte for byte.
+    for (const permissionMode of [undefined, "inherit", "ask", "accept-edits", "auto"] as const) {
+      const tools = await contractToolDeclarations(mode, permissionMode);
+      for (const name of editingTools) {
+        // Declarations stay retained across contract-mode changes; the guard
+        // is what denies them.
+        const tool = tools.find((candidate) => candidate.name === name);
+        expect(tool, `${name} declaration missing for ${permissionMode ?? "unset"}`).toBeDefined();
+        expect(tool?.description ?? "").toContain(denialFor(name));
+      }
+    }
+    const optedIn = await contractToolDeclarations(mode, "allow-everything");
+    for (const name of editingTools) {
+      const tool = optedIn.find((candidate) => candidate.name === name);
+      expect(tool, `${name} declaration missing for allow-everything`).toBeDefined();
+      expect(tool?.description ?? "").not.toContain(`is not allowed in ${mode} mode`);
+    }
+  },
+);

@@ -1704,6 +1704,7 @@ async fn execute_plugin_tool(
     p: &ToolsExecuteParams,
     timeout_ms: u64,
     session_mode: &str,
+    permission_mode: &str,
 ) -> tools::ToolsExecuteResult {
     let started = std::time::Instant::now();
     let execution_id = uuid::Uuid::new_v4().to_string();
@@ -1726,6 +1727,10 @@ async fn execute_plugin_tool(
             // forbids a conflicting sidecar mode from authorizing a tool
             // (ADR 0211).
             "mode": session_mode,
+            // The session's effective permission mode, carried so the plugin
+            // runtime can honour an explicit `allow-everything` opt-in instead
+            // of second-guessing the durable mode string.
+            "permissionMode": permission_mode,
             "planSafeActions": p.plan_safe_actions,
         }),
     )
@@ -4292,6 +4297,20 @@ async fn handle_request(
             };
 
             let outcome: Result<Value, JsonRpcError> = async {
+                // The plugin/MCP dispatcher authorizes on its own; the durable
+                // effective permission mode has to reach it so that
+                // `allow-everything` can lift the plan-safe gate (D116).
+                let plugin_permission_mode = {
+                    let st = state.lock().await;
+                    turn_permissions::effective_tool_mode(
+                        &st.db,
+                        &p.session_id,
+                        p.turn_id.as_deref(),
+                        p.permission_scope.as_deref(),
+                        &authorization,
+                    )
+                    .map_err(|e| rpc_err(1000, e.to_string(), "INTERNAL"))?
+                };
                 let (
                     auto_decision,
                     workspace_path,
@@ -4852,6 +4871,7 @@ async fn handle_request(
                         &p,
                         tools::desktop_dispatch_timeout_ms(p.timeout_ms),
                         authorization.plugin_mode(),
+                        &plugin_permission_mode,
                     )
                     .await
                 } else if scheduled_tools::recognizes(&p.tool_name) {
