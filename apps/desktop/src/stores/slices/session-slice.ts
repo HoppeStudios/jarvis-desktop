@@ -192,10 +192,45 @@ export function createSessionSlice({
 > {
   const pendingInteractiveRestoreGenerations = new Map<string, number>();
 
+  /**
+   * The list read started before this renderer wrote the session's mode,
+   * permission mode, model pin or thinking level, so that Host snapshot
+   * cannot know them yet: keep the committed local pick instead of snapping
+   * the composer back to the previous mode.
+   */
+  function keepLocalSessionConfiguration<T extends SessionSummary>(
+    session: T,
+    sessions: SessionSummary[],
+  ): T {
+    const local = sessions.find((candidate) => candidate.id === session.id);
+    if (!local) return session;
+    return {
+      ...session,
+      mode: local.mode,
+      permissionMode: local.permissionMode,
+      providerId: local.providerId,
+      modelId: local.modelId,
+      thinkingLevel: local.thinkingLevel,
+      fastMode: local.fastMode,
+    };
+  }
+
   const refreshSessionList = createRefreshCoordinator(async () => {
+    // A coalesced list read can commit after a newer local configuration
+    // write: the refresh is fired from many places and the coordinator may
+    // merge several reads into one, so its snapshot provably predates a
+    // `configureSession` issued after `requestedAt` and must not undo it.
+    const requestedAt = Date.now();
     const result = await api.listSessions();
     set((state) => {
-      const next = result.sessions.map(safeSessionSummary);
+      const next = result.sessions.map((session) => {
+        const host = safeSessionSummary(session);
+        // Harnesses that exercise the coordinator alone pass no runtime.
+        const writtenAt = runtime?.sessionConfigurationStamp?.(host.id) ?? 0;
+        return writtenAt > requestedAt
+          ? keepLocalSessionConfiguration(host, state.sessions)
+          : host;
+      });
       const active = state.sessions.find((session) => session.id === state.activeSessionId);
       // A disconnected host may temporarily disappear from inventory; keep the
       // active identity fail-closed until an authoritative detail/list replaces it.
@@ -948,6 +983,19 @@ export function createSessionSlice({
         }));
         return;
       }
+      // Flip the chip at click time. The round trip can be slow and a coalesced
+      // list read may commit while it is in flight, so stamp this write first
+      // (the list then knows it is stale for these fields) and commit the same
+      // optimistic shape the running branch uses. `result.session` still settles
+      // it once the Host answers.
+      runtime.noteSessionConfiguration(sessionId);
+      set((state) => ({
+        sessions: state.sessions.map((session) =>
+          session.id === sessionId
+            ? applyOptimisticSessionConfiguration(session, config)
+            : session,
+        ),
+      }));
       const payload = runtime.mergeSessionConfiguration(
         runtime.pendingSessionConfigurations.get(sessionId),
         config,

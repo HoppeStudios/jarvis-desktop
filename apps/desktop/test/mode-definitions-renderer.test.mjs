@@ -245,10 +245,12 @@ test("a catalog push during the startup read wins", async () => {
 test("Goal and user modes are never shown as Plan-style planning and keep their mode", () => {
   const agent = () => "agent";
   const plan = () => "plan";
-  // Plan keeps the ADR 0053 behavior.
+  // Plan keeps the ADR 0053 promotion; only the Host may take it away.
   assert.equal(planning.visiblePlanningState("plan", "planning", false), "planning");
   assert.equal(planning.modeAfterPlanningUpdate("agent", "planning", plan), "plan");
-  assert.equal(planning.modeAfterPlanningUpdate("plan", "inactive", agent), "agent");
+  // A bare `inactive` read is the absence of a negotiation, not a demotion:
+  // host-core writes `mode = 'agent'` itself when a plan resolves.
+  assert.equal(planning.modeAfterPlanningUpdate("plan", "inactive", agent), "plan");
   // host-core answers `planning` for any non-Agent session.
   for (const mode of ["goal", "review"]) {
     assert.equal(planning.visiblePlanningState(mode, "planning", false), "inactive", mode);

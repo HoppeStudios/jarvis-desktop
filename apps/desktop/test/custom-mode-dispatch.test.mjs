@@ -132,9 +132,11 @@ test("a staged run dispatches its persisted snapshot after its catalog entry is 
   assert.deepEqual(prompts[0].modeTurn, modeTurn);
 });
 
-test("an inactive Plan projection preserves a custom or staged Goal mode", () => {
+test("an inactive Plan projection never rewrites the durable Plan or staged mode", () => {
   for (const mode of ["review", "goal"]) {
     assert.equal(modeAfterPlanningUpdate(mode, "inactive", () => "agent"), mode);
   }
-  assert.equal(modeAfterPlanningUpdate("plan", "inactive", () => "agent"), "agent");
+  // host-core owns the Plan mode and writes `agent` itself when a plan resolves;
+  // a bare `inactive` read must not snap the mode chip back behind the user.
+  assert.equal(modeAfterPlanningUpdate("plan", "inactive", () => "agent"), "plan");
 });

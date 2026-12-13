@@ -36,6 +36,13 @@ export function visiblePlanningState(
  * restore while the Host kept answering `goal`: the sidebar flickered between
  * the two and the mode selector fought the user. Evidence of an approval we
  * never saw is not evidence — the Host's own session read settles it.
+ *
+ * `plan` is never demoted here either: host-core owns the Plan mode and
+ * already writes `mode = 'agent'` itself when a plan resolves
+ * (crates/host-core/src/plans/approval.rs), and the renderer refreshes on
+ * `inactive` (events-slice). A bare `inactive` read is only the absence of a
+ * negotiation, so rewriting Plan to Agent locally would snap the mode chip
+ * back behind the user's back.
  */
 export function modeAfterPlanningUpdate(
   mode: Mode | undefined,
@@ -43,6 +50,8 @@ export function modeAfterPlanningUpdate(
   projectedMode: () => Mode,
   approvalJustGranted?: boolean,
 ): Mode {
+  // Plan is owned by the Host: a bare `inactive` read is not a demotion.
+  if (mode === "plan" && hostState === "inactive") return mode;
   if (mode === undefined || planningOwnsMode(mode)) return projectedMode();
   if (mode === "goal" && approvalJustGranted === true && hostState === "inactive") return "agent";
   return mode;

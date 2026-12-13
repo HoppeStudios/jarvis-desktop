@@ -57,6 +57,11 @@ export type SessionRuntime = {
   readonly pendingSessionConfigurations: Map<string, SessionConfiguration>;
   readonly sessionConfigurationFlushes: Map<string, Promise<void>>;
   readonly sessionModeSelections: Map<string, number>;
+  /**
+   * Monotonic commit stamp of the last renderer-issued configuration write per
+   * session (Date.now() at write time, 0 when never written).
+   */
+  readonly sessionLocalConfiguration: Map<string, number>;
   beginNavigationIntent: () => number;
   navigationIntentIsCurrent: (intent: number) => boolean;
   newSessionScopeKey: (projectPath?: string | null) => string;
@@ -97,6 +102,8 @@ export type SessionRuntime = {
   isSessionSelectionPending: (sessionId: string) => boolean;
   clearSessionSelection: (selection: SessionSelection) => void;
   isSessionSelectionForIntent: (intent: number) => boolean;
+  noteSessionConfiguration: (sessionId: string) => number;
+  sessionConfigurationStamp: (sessionId: string) => number;
   recordToolStart: (
     toolCallId: string,
     value: {
@@ -136,6 +143,7 @@ export function createSessionRuntime({ get, set }: StoreAccess): SessionRuntime 
   const pendingSessionConfigurations = new Map<string, SessionConfiguration>();
   const sessionConfigurationFlushes = new Map<string, Promise<void>>();
   const sessionModeSelections = new Map<string, number>();
+  const sessionLocalConfiguration = new Map<string, number>();
   const sessionDetailLoads = new Map<string, ReturnType<typeof api.getSession>>();
   const toolStartsByCallId = new Map<string, ToolStart>();
   const planSyncGenerations = new Map<string, number>();
@@ -415,6 +423,7 @@ export function createSessionRuntime({ get, set }: StoreAccess): SessionRuntime 
     pendingSessionConfigurations,
     sessionConfigurationFlushes,
     sessionModeSelections,
+    sessionLocalConfiguration,
     beginNavigationIntent: () => navigationIntents.begin(),
     navigationIntentIsCurrent: (intent) => navigationIntents.isCurrent(intent),
     newSessionScopeKey: (projectPath) =>
@@ -478,5 +487,16 @@ export function createSessionRuntime({ get, set }: StoreAccess): SessionRuntime 
       return next;
     },
     planSyncGeneration: (sessionId) => planSyncGenerations.get(sessionId) ?? 0,
+    /**
+     * Stamp a local configuration write with the current wall clock so any list
+     * read that started earlier is provably stale for those fields.
+     */
+    noteSessionConfiguration: (sessionId) => {
+      const stamp = Date.now();
+      sessionLocalConfiguration.set(sessionId, stamp);
+      return stamp;
+    },
+    sessionConfigurationStamp: (sessionId) =>
+      sessionLocalConfiguration.get(sessionId) ?? 0,
   };
 }
