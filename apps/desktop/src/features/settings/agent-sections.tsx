@@ -120,14 +120,18 @@ export function UpdatesRow({
   }, [saveSettings, showToast, t]);
   const closeReleaseNotes = useCallback(() => setReleaseNotesOpen(false), []);
   const disabled = !update || update.mode === "disabled";
+  // Deployment policy: the feed is still checked and a newer version is
+  // reported, but this installation refuses to replace its own bundle.
+  const installBlocked = update?.installBlocked === true;
   const busy = update?.status === "checking" || update?.status === "downloading";
   const preferenceLocked =
     !update ||
     update.mode === "disabled" ||
+    installBlocked ||
     !settings;
 
   let action: ReactNode;
-  if (update?.status === "downloaded") {
+  if (!installBlocked && update?.status === "downloaded") {
     action = (
       <Button
         variant="primary"
@@ -136,7 +140,7 @@ export function UpdatesRow({
         {t("updates.restart")}
       </Button>
     );
-  } else if (update?.status === "available" && update.mode === "in-app") {
+  } else if (!installBlocked && update?.status === "available" && update.mode === "in-app") {
     action = (
       <Button
         variant="primary"
@@ -202,7 +206,11 @@ export function UpdatesRow({
         statusBody = (
           <div className="about-update-status">
             {t("updates.available", { version: update.availableVersion })}
-            {update.mode === "manual" ? ` ${t("updates.manualHint")}` : ""}
+            {installBlocked
+              ? ` ${t("updates.installBlockedHint")}`
+              : update.mode === "manual"
+                ? ` ${t("updates.manualHint")}`
+                : ""}
           </div>
         );
         break;

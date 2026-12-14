@@ -120,6 +120,16 @@ export function AgentBehaviorSettings({
             })}
           />
         </SettingsRow>
+        <SettingsRow
+          title={t("settings.browserAutoOpenInSidebar")}
+          description={t("settings.browserAutoOpenInSidebarDesc")}
+        >
+          <SettingsToggle
+            checked={settings.browserAutoOpenInSidebar === true}
+            label={t("settings.browserAutoOpenInSidebar")}
+            onChange={() => void saveSettings({ browserAutoOpenInSidebar: settings.browserAutoOpenInSidebar !== true })}
+          />
+        </SettingsRow>
       </SettingsCard>
 
       <ComputerUseSettings t={t} settings={settings} saveSettings={saveSettings} />

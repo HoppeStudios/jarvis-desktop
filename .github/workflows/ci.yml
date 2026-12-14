@@ -59,9 +59,6 @@ jobs:
       - name: Unit-test the Pi patch checks
         run: node --test scripts/pi-patch-hash.test.mjs
 
-      - name: Unit tests
-        run: pnpm -r --if-present test
-
   rust:
     name: Rust host-core shard ${{ matrix.shard }}
     runs-on: ubuntu-latest

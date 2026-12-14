@@ -6,6 +6,12 @@
 export const JEV_API_KEY_SECRET_REF = "secret:app:typesafe-jev";
 
 /**
+ * The optional GitHub token the Repositories page reads the HoppeStudios
+ * repository list with. It lives in the Host secret store, never in settings.
+ */
+export const GITHUB_TOKEN_SECRET_REF = "secret:app:hoppe-github-token";
+
+/**
  * The TypeSafe System One endpoint behind Jev, and the classifier it asks.
  *
  * The settings key check calls this address. The Agent's `JevClassify` tool

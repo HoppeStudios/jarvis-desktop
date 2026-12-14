@@ -43,10 +43,11 @@ import {
   UPDATE_CHECK_TIMEOUT_CODE,
 } from "./update-timeout";
 import {
+  isAppUpdateInstallBlocked,
   resolveDefaultUpdatePreference,
   resolveEffectiveUpdatePreference,
   resolveStoredUpdatePreference,
-  resolveUpdateMode as resolveUpdateModePolicy,
+  resolveUpdateModeWithInstallPolicy,
   supportsAutomaticUpdates,
   type WindowsDistribution,
 } from "./update-policy";
@@ -123,6 +124,8 @@ export class AppUpdaterController {
   private readonly distribution?: WindowsDistribution;
   private readonly defaultPreference: UpdatePreference;
   private readonly automaticSupported: boolean;
+  /** Deployment policy: refuse every path that replaces the installed bundle. */
+  private readonly installBlocked: boolean;
   private readonly readUpdateSettings?: () => Promise<UpdaterSettings>;
   private readonly persistLastNotifiedVersion?: (version: string) => Promise<void>;
   private readonly persistDismissedVersion?: (
@@ -206,6 +209,7 @@ export class AppUpdaterController {
     this.platform = platform;
     this.isPackaged = isPackaged;
     this.env = process.env;
+    this.installBlocked = isAppUpdateInstallBlocked(this.env);
     this.distribution = distribution;
     this.defaultPreference = resolveDefaultUpdatePreference(
       platform,
@@ -222,7 +226,7 @@ export class AppUpdaterController {
     this.readUpdateSettings = options.readUpdateSettings;
     this.persistLastNotifiedVersion = options.persistLastNotifiedVersion;
     this.persistDismissedVersion = options.persistDismissedVersion;
-    const mode = resolveUpdateModePolicy(
+    const mode = resolveUpdateModeWithInstallPolicy(
       platform,
       isPackaged,
       this.env,
@@ -266,6 +270,7 @@ export class AppUpdaterController {
       preference: this.preference,
       defaultPreference: this.defaultPreference,
       automaticSupported: this.automaticSupported,
+      installBlocked: this.installBlocked,
       manualReminder: false,
       status: "idle",
       currentVersion: options.currentVersion,
@@ -350,7 +355,7 @@ export class AppUpdaterController {
       preference,
       this.automaticSupported,
     );
-    const mode = resolveUpdateModePolicy(
+    const mode = resolveUpdateModeWithInstallPolicy(
       this.platform,
       this.isPackaged,
       this.env,
@@ -732,6 +737,11 @@ export class AppUpdaterController {
   /** Explicit download for in-app installs when a check was manual-only. */
   async download(): Promise<UpdateState> {
     await this.cancelledDownload;
+    if (this.installBlocked) {
+      throw new Error(
+        "application updates cannot be downloaded in this deployment",
+      );
+    }
     if (this.state.mode !== "in-app") {
       throw new Error("in-app download is not supported on this install");
     }
@@ -762,6 +772,11 @@ export class AppUpdaterController {
 
   /** Quit and install a downloaded update (in-app mode). */
   install(): void {
+    if (this.installBlocked) {
+      throw new Error(
+        "application updates cannot be installed in this deployment",
+      );
+    }
     if (this.state.mode !== "in-app" || this.state.status !== "downloaded") {
       throw new Error("no downloaded update to install");
     }

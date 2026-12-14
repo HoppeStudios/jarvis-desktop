@@ -4415,6 +4415,8 @@ async fn handle_request(
                 };
 
                 let prompted = request_opt.is_some();
+                // Set when a host-origin approval window elapsed instead of being answered.
+                let mut approval_expired = false;
                 let mut permission_cancellation = cancellation_receiver.clone();
                 let mut cancelled = tool_cancellation_requested(&permission_cancellation);
                 if cancelled {
@@ -4443,11 +4445,35 @@ async fn handle_request(
                         d
                     }
                 } else if let Some(rx) = pending_rx {
+                    // An unattended Host turn has nobody driving it. A
+                    // medium-risk MCP or plugin prompt would otherwise hold the
+                    // run for exactly as long as it takes a human to notice —
+                    // measured 590,072 ms on one Goal run — and then deny
+                    // anyway, having spent the turn's context on the wait. Bound
+                    // it to the cap RPC already grants elsewhere and deny with a
+                    // code the agent can route around.
+                    //
+                    // An interactive turn keeps waiting with no deadline: that
+                    // prompt is for a person, and dropping it would lose an
+                    // answer the user is still on their way to giving.
+                    let approval_deadline = async {
+                        if authorization.host_turn {
+                            tokio::time::sleep(Duration::from_millis(RPC_PERMISSION_WAIT_CAP_MS)).await;
+                            true
+                        } else {
+                            std::future::pending::<bool>().await
+                        }
+                    };
                     tokio::select! {
                         outcome = rx => match outcome {
                             Ok(d) => d,
                             _ => PermissionDecision::Deny,
                         },
+                        _ = approval_deadline => {
+                            approval_expired = true;
+                            let _ = cancel_pending_permission(&state, &p).await;
+                            PermissionDecision::Deny
+                        }
                         _ = wait_for_tool_cancellation(&mut permission_cancellation) => {
                             let _ = cancel_pending_permission(&state, &p).await;
                             cancelled = true;
@@ -4475,7 +4501,8 @@ async fn handle_request(
                         "externalPathPermission": external_path_permission,
                         "prompted": prompted,
                         "permissionWaitMs": permission_wait_ms,
-                        "totalMs": call_started.elapsed().as_millis() as u64
+                        "totalMs": call_started.elapsed().as_millis() as u64,
+                        "approvalWaitExpired": approval_expired
                     });
                     if let Some(shell_id) = permission_shell_id.as_deref() {
                         denied_audit["commandShellId"] = json!(shell_id);
@@ -4492,6 +4519,8 @@ async fn handle_request(
                     );
                     let error_code = if cancelled {
                         "TOOL_ABORTED"
+                    } else if approval_expired {
+                        "TOOL_APPROVAL_TIMEOUT"
                     } else if sessions::is_contract_mode(authorization.permission_mode())
                         && !PermissionManager::plan_mode_allows(&p.tool_name)
                     {
@@ -4509,7 +4538,15 @@ async fn handle_request(
                         "ok": false,
                         "isError": true,
                         "content": {
-                            "error": if cancelled { "tool aborted" } else { "permission denied" },
+                            "error": if cancelled {
+                                "tool aborted"
+                            } else if approval_expired {
+                                "permission request expired: this turn was started by the host, so no \
+                                 approval prompt is being watched. Choose a tool that needs no approval, \
+                                 or ask the user to grant it."
+                            } else {
+                                "permission denied"
+                            },
                             "code": error_code
                         },
                         "durationMs": 0,

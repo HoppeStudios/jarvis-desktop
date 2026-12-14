@@ -4,6 +4,16 @@ Build the latest `origin/main` plus the reviewed task changes in a request
 worktree. Reuse the installed development environment. Preserve newer goal and
 runtime changes when integrating a fix.
 
+Before building, identify the running custom installation by its archive
+SHA-256 and recorded source revision. A version label or a clean `main` does
+not establish that a candidate preserves the deployed build. Check the installed
+source changes against the candidate (including squash-merged changes),
+integrate any deployed local changes that would otherwise be lost, and verify
+the packaged update-install block and affected custom behavior before
+shutdown. If the running build cannot be identified or those checks fail,
+stop before replacing it. Record the candidate source revision and archive
+hash for the next update.
+
 Package with `node scripts/package-codex-chat-update.mjs <installed app.asar>
 <private staging directory>`. This preserves dependency and native payloads and
 rejects application code that can automatically migrate unlinked local chats.
@@ -29,3 +39,35 @@ After relaunch, independently verify the installed archive hash, a native Codex
 shared history, an unlinked local Qwen history with its original provider and
 model, an older Pi history and new runtime logs. Source merge, successful build,
 task exit and installed acceptance are separate checks.
+
+## Published updates replace this deployment
+
+`electron-updater` in `apps/desktop/electron/main/updater.ts` installs whole
+platform installers from the feed baked into the build: GitHub releases of the
+upstream repository named in `apps/desktop/package.json` (`publish`) and copied
+to `resources\app-update.yml`. It never patches single files. A published
+update therefore overwrites `resources\app.asar`, `resources\bin\pi-desktop-host-core.exe`
+and every bundled `resources\` payload with upstream builds, which drops the
+local changes this repository carries. Only state outside the install
+directory survives: `~\.pi-desktop` (sessions, secrets, plugins, `pi.sqlite`
+settings) and `%APPDATA%\PI-Desktop`.
+
+Three things keep this deployment authoritative today. The packaged build
+advertises a portable/zip Windows distribution, so
+`apps/desktop/electron/main/update-policy.ts` resolves the mode to `manual` and
+the updater cancels any automatic download; the stored `updatePreference`
+is `manual` in the host `kv` settings; and the install policy is hard-coded:
+`isAppUpdateInstallBlocked` refuses `download()` and `install()` outright and
+`resolveUpdateModeWithInstallPolicy` downgrades any `in-app` mode to `manual`,
+so no build configuration can reintroduce a bundle-replacing path by accident.
+Feed checks keep running: the version chip still reports a newer release
+(with the `updates.installBlockedHint` tooltip) and the settings card keeps its
+manual "View release" action, only never a download or restart button.
+
+The single escape hatch is the environment variable `PI_DESKTOP_ALLOW_APP_UPDATE`
+set to exactly `1` in the environment the app launches with, for a deliberate
+agent-driven upstream update. Unset, empty or any other value keeps the block
+on. After any such update, re-deploy with the steps above:
+`install-asar-swap.ps1` keeps the replaced archive in
+`%LOCALAPPDATA%\AgentStackRestart\backup\`, and the installed hash recorded
+here is the check that the local build is back.

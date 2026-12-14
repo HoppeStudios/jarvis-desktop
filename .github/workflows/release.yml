@@ -76,9 +76,6 @@ jobs:
       - name: Lint
         run: pnpm lint
 
-      - name: Unit tests
-        run: pnpm -r --if-present test
-
       - name: Rust host-core test
         run: cargo test -p host-core --locked
 

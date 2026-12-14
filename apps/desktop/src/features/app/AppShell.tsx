@@ -48,6 +48,11 @@ const PluginsPage = lazy(() =>
     default: module.PluginsPage,
   })),
 );
+const RepositoriesPage = lazy(() =>
+  import("../../pages/RepositoriesPage").then((module) => ({
+    default: module.RepositoriesPage,
+  })),
+);
 const loadChatSurface = () => import("../../components/ChatSurface");
 const ChatSurface = lazy(() =>
   loadChatSurface().then((module) => ({
@@ -286,6 +291,10 @@ export function AppShell() {
                 ) : page === "plugins" ? (
                   <div className="route-surface route-page">
                     <PluginsPage />
+                  </div>
+                ) : page === "repositories" ? (
+                  <div className="route-surface route-page">
+                    <RepositoriesPage />
                   </div>
                 ) : page === "pluginView" ? (
                   <div className="route-surface route-page">

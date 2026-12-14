@@ -1,4 +1,5 @@
 import type {
+  CSSProperties,
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
   ReactNode,
@@ -31,6 +32,8 @@ export function SidebarRecentSessionsSection({
   onLoadMore,
   actions,
   fill = false,
+  resizeHandle,
+  sectionStyle,
   onOpenSectionMenu,
   onBodyScroll,
 }: {
@@ -51,6 +54,14 @@ export function SidebarRecentSessionsSection({
   actions?: ReactNode;
   /** Keep the section filling a sidebar that has no project groups below. */
   fill?: boolean;
+  /**
+   * Separator rendered as the section's last row, below the list body. The
+   * section owns the slot only; the drag behavior and its label belong to the
+   * caller, which also supplies the height variable through `sectionStyle`.
+   */
+  resizeHandle?: ReactNode;
+  /** Caller-driven CSS variables, e.g. the resizable list height. */
+  sectionStyle?: CSSProperties;
   onOpenSectionMenu?: (event: ReactMouseEvent<HTMLElement>) => void;
   onBodyScroll?: () => void;
 }) {
@@ -62,7 +73,12 @@ export function SidebarRecentSessionsSection({
   };
   return (
     <section
-      className={cx("sidebar-standalone-sessions", fill && "is-fill")}
+      className={cx(
+        "sidebar-standalone-sessions",
+        fill && "is-fill",
+        Boolean(resizeHandle) && "has-resize-handle",
+      )}
+      style={sectionStyle}
       aria-labelledby="sidebar-standalone-sessions-label"
       data-sidebar-session-section="temporary"
     >
@@ -135,6 +151,7 @@ export function SidebarRecentSessionsSection({
           )}
         </div>
       )}
+      {resizeHandle}
     </section>
   );
 }

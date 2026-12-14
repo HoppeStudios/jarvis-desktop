@@ -90,6 +90,53 @@ export function runGitClone(
   });
 }
 
+export type GitCaptureRunResult = {
+  code: number;
+  stdout: string;
+  stderr: string;
+};
+
+/**
+ * Runs a read-only git query and captures stdout. Unlike `runGitClone` this
+ * serves cheap local lookups (for example `rev-parse HEAD`) whose caller
+ * needs the output, with a short caller-supplied timeout.
+ */
+export function runGitCapture(
+  cwd: string,
+  args: string[],
+  timeoutMs: number,
+): Promise<GitCaptureRunResult> {
+  return new Promise((resolveResult) => {
+    const child = spawn("git", args, { cwd, env: process.env, windowsHide: true });
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    const finish = (result: GitCaptureRunResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolveResult(result);
+    };
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+    }, timeoutMs);
+    child.stdout?.on("data", (chunk) => {
+      stdout += String(chunk);
+      if (stdout.length > 4096) stdout = stdout.slice(0, 4096);
+    });
+    child.stderr?.on("data", (chunk) => {
+      stderr += String(chunk);
+      if (stderr.length > 4096) stderr = stderr.slice(-4096);
+    });
+    child.on("error", (error: NodeJS.ErrnoException) => {
+      finish({ code: 1, stdout: "", stderr: error.message });
+    });
+    child.on("close", (code) => {
+      finish({ code: code ?? 1, stdout: stdout.trim(), stderr });
+    });
+  });
+}
+
 function pathEntryExists(path: string): boolean {
   try {
     lstatSync(path);

@@ -12,7 +12,10 @@ export type ProjectOrderInput = {
   /** Stable identity; the last tie-break, so equal groups never swap places. */
   key: string;
   name: string;
-  sessions: readonly Pick<SessionSummary, "createdAt" | "updatedAt">[];
+  sessions: readonly (Pick<SessionSummary, "createdAt" | "updatedAt"> & {
+    /** Conversation boundary; recency falls back to `updatedAt` when absent. */
+    conversationAt?: string;
+  })[];
   archived?: boolean;
   pinned?: boolean;
   /** Manual position. Only consulted for the `manual` sort. */
@@ -44,6 +47,16 @@ function lastSessionDate(
   return values.length ? Math.max(...values) : null;
 }
 
+/** Recency of a group: the newest conversation boundary among its sessions. */
+function lastConversationDate(
+  sessions: ProjectOrderInput["sessions"],
+): number | null {
+  const values = sessions
+    .map((session) => timestamp(session.conversationAt ?? session.updatedAt))
+    .filter((value) => value > 0);
+  return values.length ? Math.max(...values) : null;
+}
+
 function compareOptionalDate(
   a: number | null,
   b: number | null,
@@ -61,7 +74,8 @@ function compareOptionalDate(
  * Pinned and archived buckets lead regardless of mode, `manual` reads the
  * stored position, `name` compares labels, `created` / `oldest` read the
  * project's own session dates, and `recent` keeps the most recently active
- * project on top.
+ * project on top, ordered by conversation boundary so background writes do not
+ * reshuffle groups.
  */
 export function compareProjectGroups(
   a: ProjectOrderInput,
@@ -93,8 +107,8 @@ export function compareProjectGroups(
     if (byCreated !== 0) return byCreated;
   } else {
     const byRecent = compareOptionalDate(
-      lastSessionDate(a.sessions, "updatedAt"),
-      lastSessionDate(b.sessions, "updatedAt"),
+      lastConversationDate(a.sessions),
+      lastConversationDate(b.sessions),
       true,
     );
     if (byRecent !== 0) return byRecent;
