@@ -63,6 +63,8 @@ async function launch(phase) {
     PI_UPDATE_FIXTURE_ROOT: scratch,
     PI_UPDATE_FIXTURE_PHASE: phase,
     PI_UPDATE_FIXTURE_MARKER: marker,
+    // Opt in only for this isolated fixture to exercise the real updater.
+    PI_DESKTOP_ALLOW_APP_UPDATE: "1",
   };
   delete env.ELECTRON_RUN_AS_NODE;
   const child = spawn(join(packageDir, "pi-updater-fixture"), [], { env, stdio: ["ignore", "pipe", "pipe"] });

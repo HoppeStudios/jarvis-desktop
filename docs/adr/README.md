@@ -436,6 +436,11 @@ git history.
 | 0346 | [`@agent` mentions route a turn to a named subagent](0346-composer-agent-mentions.md) | Accepted (issue #986; extends 0024 / 0062) |
 | 0347 | [Windows computer use prefers accessibility patterns and falls back to recorded physical input](0347-windows-computer-use-patterns-with-physical-fallback.md) | Accepted (D682; amends ADR 0342 §10 and §11) |
 | 0348 | [The vendored file manager declares context cards and link opening](0348-vendored-file-manager-declares-context-cards-and-link-opening.md) | Accepted (amends ADR 0241 §2) |
+| 0349 | [Compaction drops finished work, and an oversized post-compaction checkpoint recovers instead of dead-ending](0349-compaction-drops-finished-work-and-recovers-oversized-checkpoint.md) | Accepted for implementation |
+| 0350 | [Three unattended-run stall sources bounded at the source instead of at the retry loop](0350-bounded-shell-output-host-approval-wait-and-cannot-fit-retry-guard.md) | Accepted for implementation |
+| 0351 | [A hard lock with no goal row is silence, not a refusal](0351-a-hard-lock-with-no-goal-row-is-silence.md) | Accepted for implementation |
+| 0352 | [The post-restart restore chat archives itself through its own objective](0352-the-post-restart-restore-chat-archives-itself.md) | Accepted for implementation |
+| 0353 | [The restore chat archives itself through the session/archive operation](0353-the-restore-chat-archives-through-session-archive.md) | Accepted for implementation |
 | composer-local-file-references | [Pasted local files are live references](composer-local-file-references.md) | Accepted (issue #2314) |
 | chinese-docs-entry-points-only | [Chinese documentation keeps entry points only](chinese-docs-entry-points-only.md) | Accepted; amends ADR 0079 |
 | windows-native-snap-without-frame-insets | [Restore Windows snapping without Electron frame insets](windows-native-snap-without-frame-insets.md) | Accepted (issue #2330; amends ADR 0317) |
