@@ -63,6 +63,10 @@ export async function createProductionWorkHarness(t, server, options = {}) {
         const start = Math.max(0, end - params.messageLimit);
         return { messages: messages.slice(start, end), hasMoreBefore: start > 0 };
       }
+      if (method === "session.settleProjectMove") {
+        assert.deepEqual(params, { sessionId: WORK_SESSION_ID });
+        return { applied: false }; // No project move intent exists in this fixture.
+      }
       if (method === "settings.get") return {};
       if (method === "projects.list") return { projects: [] };
       if (method === "session.beginTurn") return { turnId: `durable-turn-${++durableTurnSequence}` };

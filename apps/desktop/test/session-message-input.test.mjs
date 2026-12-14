@@ -43,6 +43,12 @@ function promptFixture({ beginTurn = () => ({ turnId: "turn-1" }), dispatch = ()
   });
   const host = { async call(method, params) {
     calls.push({ method, params });
+    if (method === "session.settleProjectMove") {
+      assert.ok(["target", "other"].includes(params.sessionId), "only the fixture delivery target or explicit wrong-target case is addressable");
+      assert.deepEqual(params, { sessionId: params.sessionId });
+      assert.equal(activeTurns.has(params.sessionId), false, "settlement acknowledgement requires an idle fixture session");
+      return { applied: false };
+    }
     if (method === "settings.get") return {};
     if (method === "session.get") return { session: { id: params.id, messages: [] } };
     if (method === "session.beginTurn") return structuredClone(await beginTurn(params));

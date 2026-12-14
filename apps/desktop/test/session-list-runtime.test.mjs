@@ -4,6 +4,7 @@ import * as path from "node:path";
 import test from "node:test";
 import ts from "typescript";
 import * as jarvisExecutionPolicy from "../electron/main/jarvis/execution-policy.ts";
+import * as sessionProjectMoves from "../electron/main/runtime/session-project-move.ts";
 import { IPC } from "../../../packages/shared/src/protocol.ts";
 import { localNativeProjectPaths } from "../electron/main/services/session-search.ts";
 
@@ -19,6 +20,7 @@ const imports = {
   "@pi-desktop/shared": { IPC },
   "../importers": {},
   "../jarvis/execution-policy": jarvisExecutionPolicy,
+  "../runtime/session-project-move": sessionProjectMoves,
   "../services/session-collaboration": {},
   "../services/session-search": { localNativeProjectPaths },
   "../bootstrap/remote-hosts.js": { getActiveRemoteHostsBoot: () => null },
