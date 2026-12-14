@@ -27,8 +27,16 @@ test("Agent and Plan permission menus present only effective selectable modes", 
   assert.doesNotMatch(permissionControlSource, /\["inherit",/);
 });
 
-test("Goal presents the effective permission rather than a synthetic Full auto value", () => {
+test("Goal presents the effective permission and retains the shared permission picker", () => {
+  const permissionControlSource = composerSource.slice(
+    composerSource.indexOf('className="composer-permission"'),
+    composerSource.indexOf('<div className="composer-right">'),
+  );
   assert.match(composerSource, /const composerPermissionMode: Exclude<PermissionMode, "inherit"> =\s*effectivePermissionMode;/);
+  assert.match(permissionControlSource, /aria-haspopup="menu"/);
+  assert.match(permissionControlSource, /disabled=\{controlsBlocked\}/);
+  assert.match(permissionControlSource, /await onSelect\(candidate\)/);
+  assert.match(composerSource, /mode === "goal" && permissive/);
 });
 for (const mode of ["plan", "goal"]) {
   test(`${mode} allows selecting and displaying allow-everything in the production picker`, async (t) => {

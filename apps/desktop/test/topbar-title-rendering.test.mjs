@@ -127,7 +127,7 @@ test("a session without a project offers a No project crumb to choose one", asyn
   });
 });
 
-test("a running temporary session keeps only the title", async () => {
+test("a running temporary session can queue a project move and keeps its title", async () => {
   await withTopbar(async ({ render }) => {
     const html = render({
       activeSessionId: "temp-test",
@@ -135,8 +135,9 @@ test("a running temporary session keeps only the title", async () => {
       runningSessions: { "temp-test": true },
     });
 
-    assert.ok(!html.includes("ct-project"), "a running session cannot move");
-    assert.ok(!html.includes('class="ct-sep"'), "no separator without a project");
+    assert.match(html, /class="ct-project ct-project-trigger is-temporary"[^>]*data-action="conversation-project"/);
+    assert.ok(html.includes(`class="ct-project-name">${catalogs.en.project.noProject}</span>`));
+    assert.match(html, /class="ct-title">[\s\S]*?Scratch pad/);
   });
 });
 

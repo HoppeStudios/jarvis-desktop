@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 import * as jarvisExecutionPolicy from "../electron/main/jarvis/execution-policy.ts";
+import * as sessionProjectMoves from "../electron/main/runtime/session-project-move.ts";
 import { IPC, ErrorCodes, isModeId } from "@pi-desktop/shared";
 
 // Execute the production registrar with only external services replaced.
@@ -15,6 +16,7 @@ const imports = {
   "../services/session-collaboration": {}, "../bootstrap/remote-hosts.js": {},
   "../services/session-search": {},
   "../jarvis/execution-policy": jarvisExecutionPolicy,
+  "../runtime/session-project-move": sessionProjectMoves,
 };
 new Function("require", "exports", "module", ts.transpileModule(source, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },

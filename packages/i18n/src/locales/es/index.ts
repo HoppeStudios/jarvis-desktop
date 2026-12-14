@@ -288,6 +288,8 @@ export const es = {
     "sessionMoved": "Movido a {{name}}",
     "moveToProject": "Mover a proyecto",
     "sessionMovedToTemporary": "Se quitó del proyecto",
+    "sessionMoveQueued": "Cambio de proyecto en cola al finalizar este turno.",
+    "sessionMoveNextTurn": "Próximo turno: {{name}}",
     "moveRunningSessionBlocked": "Detén la sesión en ejecución antes de moverla.",
     "deleteRunningSessionBlocked": "Detén la sesión en ejecución antes de eliminarla.",
     "moveSessionUnavailable": "Esta sesión no puede moverse a ese proyecto.",

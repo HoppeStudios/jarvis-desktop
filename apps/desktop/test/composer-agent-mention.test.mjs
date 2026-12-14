@@ -17,6 +17,7 @@ function promptFixture({ mode = "agent", projectPath = null, skills = [], templa
   const sidecarCalls = [];
   const host = { async call(method, params) {
     calls.push({ method, params });
+    if (method === "session.settleProjectMove") { assert.deepEqual(params, { sessionId: "s" }); return { applied: false }; }
     if (method === "settings.get") return {};
     if (method === "session.get") return { session: { id: "s", projectPath, messages: [] } };
     if (method === "session.beginTurn") return { turnId: "turn-1" };

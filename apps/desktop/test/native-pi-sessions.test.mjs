@@ -1,6 +1,7 @@
 import { builtinModeRuns } from "./helpers/builtin-mode-runs.mjs";
 import assert from "node:assert/strict";
 import * as jarvisExecutionPolicy from "../electron/main/jarvis/execution-policy.ts";
+import * as sessionProjectMoves from "../electron/main/runtime/session-project-move.ts";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
@@ -248,6 +249,7 @@ function forkHarness({ host, sidecar, activeTurns = new Map() }) {
     "../services/session-search": { localNativeProjectPaths, searchSessionsAcrossSources },
     "../bootstrap/remote-hosts.js": { getActiveRemoteHostsBoot: () => null },
     "../jarvis/execution-policy": jarvisExecutionPolicy,
+    "../runtime/session-project-move": sessionProjectMoves,
     "../codex/codex-chat-bridge": { getCodexChatBridge: () => null },
   });
   registerSessionIpc({

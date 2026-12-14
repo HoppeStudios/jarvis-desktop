@@ -124,15 +124,39 @@ test("an idle conversation leaves its project and joins another", async (t) => {
   assert.equal(f.get().workspace?.path, "/synthetic/other");
 });
 
-test("moving is refused for running sessions and unopened projects", async (t) => {
+test("running move queues without changing effective workspace; unopened destinations stay refused", async (t) => {
   const f = fixture(t);
-  f.set({
-    sessions: [{ id: "s1", title: "Work", mode: "agent", messageCount: 1, updatedAt: "2026-11-20T00:00:00Z" }],
-    runningSessions: { s1: true },
-  });
-  assert.equal(await f.get().moveSessionProject("s1", "/synthetic/project"), false);
-  f.set({ runningSessions: {} });
+  f.set({ activeSessionId: "s1", sessions: [{ id: "s1", title: "Work", mode: "agent", messageCount: 1,
+    projectPath: "/synthetic/project", updatedAt: "2026-11-20T00:00:00Z" }], runningSessions: { s1: true } });
+  t.mock.method(api, "moveSessionProject", async (sessionId, projectPath) => ({
+    status: "queued", pendingProjectMove: { requestId: "intent", projectPath }, session: f.get().sessions[0],
+  }));
+  assert.equal(await f.get().moveSessionProject("s1", "/synthetic/other"), true);
+  assert.equal(f.get().sessions[0].pendingProjectMove.projectPath, "/synthetic/other");
+  assert.equal(f.get().sessions[0].projectPath, "/synthetic/project");
+  assert.equal(f.get().workspace.path, "/synthetic/project");
+  assert.equal(f.get().sessions[0].messageCount, 1);
   assert.equal(await f.get().moveSessionProject("s1", "/not/open"), false);
-  assert.equal(await f.get().moveSessionProject("s1", null), true, "already temporary is a no-op");
+});
+
+test("isolated, native, and remote conversations cannot request a move", async (t) => {
+  const f = fixture(t);
+  for (const extra of [{ worktree: {} }, { source: "pi-native" }, { source: "remote", remoteHostKey: "fixture" }]) {
+    f.set({ sessions: [{ id: "s1", ...extra }] });
+    assert.equal(await f.get().moveSessionProject("s1", "/synthetic/other"), false);
+  }
   assert.equal(f.moveRequests.length, 0);
+});
+
+
+test("a queued response cannot restore stale pending state after a committed refresh", async (t) => {
+  const f = fixture(t);
+  const source = { id: "s1", projectPath: "/synthetic/project" };
+  f.set({ sessions: [source] });
+  t.mock.method(api, "moveSessionProject", async () => {
+    f.set({ sessions: [{ ...source, projectPath: "/synthetic/other", pendingProjectMove: null }] });
+    return { status: "queued", session: source, pendingProjectMove: { requestId: "stale", projectPath: "/synthetic/other" } };
+  });
+  assert.equal(await f.get().moveSessionProject("s1", "/synthetic/other"), true);
+  assert.equal(f.get().sessions[0].pendingProjectMove, null);
 });

@@ -892,7 +892,7 @@ export function useAppShellRuntime() {
             const current = useAppStore.getState();
             if (
               current.activeSessionId === event.sessionId &&
-              current.runningSessions[event.sessionId] !== true
+              (event.reason === "project-move" || current.runningSessions[event.sessionId] !== true)
             ) {
               await current.selectSession(event.sessionId, { record: false });
             }

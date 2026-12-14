@@ -326,6 +326,7 @@ export function registerIpcHandlers(dependencies: RegisterIpcDependencies) {
     forgetTranscriptRewriteHistory,
     stripWinLongPrefix,
     modeCatalog: dependencies.modeServices.catalog,
+    onProjectMove: (sessionId, pending) => sendToRenderer(IPC.event.sessionsChanged, { sessionId, reason: pending ? "project-move-pending" : "project-move" }),
     onSessionDeleted: (sessionId) => {
       pluginViews.closeContext({ sessionId });
       getAgentHostBridge()?.agentHost.forgetSession(sessionId);

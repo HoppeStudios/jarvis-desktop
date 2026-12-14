@@ -2272,3 +2272,15 @@ upgrade chain first. Reopening schema 33 does not repeat the repair or replace
 the backup. Mode snapshots, permissions, and staged-run contracts are unchanged.
 Older Host binaries reject schema 33; retain the compatible backup rather than
 deleting application data or manually lowering the version marker.
+
+### Deferred session project move intents
+
+Host KV namespace `session-project-move-v1`, keyed by session id, stores one
+pending request with request identity, nullable destination path/project id,
+blocking turn identity, admission timestamp and optional settlement error.
+This is an additive KV format, not a SQLite schema change. No pending record is
+distinct from a record whose destination is null (detach). Project assignment
+and removal of its intent commit in one transaction after turn termination.
+Failed validation retains the request and its error. Boot's existing orphan-turn
+fence precedes recovery before RPC serving; downgrade leaves intent unapplied
+until a supporting Host resumes. See the [move ADR](../../adr/deferred-running-session-project-move.md).

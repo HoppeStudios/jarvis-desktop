@@ -290,6 +290,8 @@ export const zhTW = {
     sessionMoved: "已移動到 {{name}}",
     moveToProject: "移動到專案",
     sessionMovedToTemporary: "已移出專案",
+    sessionMoveQueued: "專案移動已排程，將在本輪結束後生效。",
+    sessionMoveNextTurn: "下一輪：{{name}}",
     moveRunningSessionBlocked: "請先停止執行中的工作階段，再移動它。",
 deleteRunningSessionBlocked: "請先停止執行中的會話，再刪除它。",
     moveSessionUnavailable: "此工作階段無法移動到目標專案。",

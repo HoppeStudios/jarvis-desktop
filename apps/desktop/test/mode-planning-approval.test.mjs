@@ -20,6 +20,7 @@ function harness(mode, proposal) {
     runtime: {
       nextPlanSyncGeneration: () => ++generation, planSyncGeneration: () => generation,
       liveSessionTranscripts: new Set(), sessionTranscriptCache: new Map(),
+      pendingSessionConfigurations: new Map(),
     },
     withoutRecordKey: (record, key) => Object.fromEntries(Object.entries(record).filter(([id]) => id !== key)),
     sessionModeForPlanningState: value => value === "inactive" ? "agent" : "plan",

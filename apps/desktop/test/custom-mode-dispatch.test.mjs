@@ -31,8 +31,9 @@ async function promptFixture({ unavailable = false, prepared, yamlDefinition } =
     budget: { maxTurns: 20, maxTokens: null },
   };
   const hostCalls = [];
-  const host = { async call(method) {
+  const host = { async call(method, params) {
     hostCalls.push(method);
+    if (method === "session.settleProjectMove") { assert.deepEqual(params, { sessionId: "s" }); return { applied: false }; }
     if (method === "settings.get") return {};
     if (method === "session.get") return { session: { id: "s", mode: "review", messages: [] } };
     if (method === "session.beginTurn") return { turnId: "turn" };
@@ -78,8 +79,9 @@ async function promptFixture({ unavailable = false, prepared, yamlDefinition } =
 }
 
 test("a simple custom mode reaches the sidecar with its instructions and policy", async () => {
-  const { prompt, prompts, definition } = await promptFixture();
+  const { prompt, prompts, definition, hostCalls } = await promptFixture();
   await prompt();
+  assert.deepEqual(hostCalls.slice(0, 3), ["session.settleProjectMove", "settings.get", "session.get"], "settlement precedes the launch snapshot");
   assert.equal(prompts.length, 1);
   assert.deepEqual(prompts[0].modeDefinition, definition);
   assert.equal(prompts[0].modeTurn, undefined);

@@ -63,9 +63,13 @@ jobs:
         run: pnpm -r --if-present test
 
   rust:
-    name: Rust host-core format / lint / test
+    name: Rust host-core shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v7
 
@@ -79,8 +83,26 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features
 
+      - name: Test exhaustive shard selection
+        run: python3 -B scripts/test_host_core_shard_test.py
+
       - name: Test
-        run: cargo test -p host-core --locked
+        # All discovered tests occur in exactly one balanced partition. Keep the
+        # same timeout/ignored-test semantics and fail on incomplete discovery.
+        run: python3 -B scripts/test_host_core_shard.py --index ${{ matrix.shard }} --count ${{ strategy.job-total }}
+
+  rust-gate:
+    # Retain the required check name; a skipped/cancelled/failed shard cannot pass.
+    name: Rust host-core format / lint / test
+    needs: rust
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every Rust shard
+        env:
+          RESULT: ${{ needs.rust.result }}
+        run: test "$RESULT" = success
 
   rust-windows:
     name: Rust host-core Windows / transcript cache E2E

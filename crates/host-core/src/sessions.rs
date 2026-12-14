@@ -2330,44 +2330,7 @@ pub fn set_automatic_session_title(
     Ok(n > 0)
 }
 
-/// Outcome of moving a session to a different project.
-pub enum MoveSessionProjectResult {
-    Moved(Box<SessionSummary>),
-    NotFound,
-    Busy,
-}
-
-/// Move an idle session to another project, or out of any project when
-/// `project_path` is `None` (it then joins the temporary group).
-///
-/// Only the session's project association and `updated_at` change: transcript,
-/// revisions, artifacts, notifications, scratch data, and runtime state belong
-/// to the session rather than the project and stay untouched. A session with a
-/// running turn is rejected so a live agent never switches instruction roots
-/// mid-turn.
-pub fn move_session_project(
-    db: &Database,
-    id: &str,
-    project_path: Option<&str>,
-) -> Result<MoveSessionProjectResult> {
-    if get_session(db, id)?.is_none() {
-        return Ok(MoveSessionProjectResult::NotFound);
-    }
-    if session_has_running_turn(db, id)? {
-        return Ok(MoveSessionProjectResult::Busy);
-    }
-    let project_id = match project_path {
-        Some(path) => Some(db.ensure_project(path, false)?),
-        None => None,
-    };
-    db.conn()
-        .prepare_cached("UPDATE sessions SET project_id = ?1, updated_at = ?2 WHERE id = ?3")?
-        .execute(params![project_id, now_ms(), id])?;
-    let Some(moved) = get_session(db, id)? else {
-        return Ok(MoveSessionProjectResult::NotFound);
-    };
-    Ok(MoveSessionProjectResult::Moved(Box::new(moved.summary)))
-}
+pub use crate::session_project_moves::{move_session_project, MoveSessionProjectResult};
 
 /// Per-message records plus their extracted index text, in input order.
 fn records_and_texts(messages: &[UiMessage]) -> (Vec<MessageRecord>, Vec<Option<String>>) {
@@ -4156,6 +4119,7 @@ pub fn begin_turn(
     provider_id: Option<&str>,
     model_id: Option<&str>,
 ) -> Result<String> {
+    crate::session_project_moves::settle(db, session_id)?;
     let id = Uuid::new_v4().to_string();
     let inserted = db
         .conn()
@@ -4320,6 +4284,13 @@ pub fn end_turn_settling(
         }
         _ => None,
     };
+    if n > 0 {
+        if let Some(id) = session_id.as_deref() {
+            if let Err(error) = crate::session_project_moves::settle(db, id) {
+                tracing::warn!(session_id = %id, %error, "pending project move failed; intent retained");
+            }
+        }
+    }
     Ok(EndTurnResult {
         updated: n > 0,
         notification,
