@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Policy-Sync: 2026-11-24.1
+Policy-Sync: 2026-12-14.1
 
 Instructions for Claude Code CLI and Claude Cowork on PI-Desktop.
 
@@ -60,6 +60,8 @@ Suggested worktree path: `../PI-Desktop-worktrees/<short-description>`.
 Branch names: `feat/...`, `fix/...`, `docs/...`, `refactor/...`, `chore/...`.
 
 ### Delivery order (code-bearing changes)
+
+Run the workspace-wide JavaScript unit suite (`pnpm -r --if-present test`) locally, not in GitHub Actions. Do not add it or an equivalent full-suite invocation to PR, push, release, or manually dispatched workflows. This does not remove build, type-check, lint, narrowly scoped policy checks, Rust tests, or Electron integration tests.
 
 ```text
 1. branch + worktree from origin/main
