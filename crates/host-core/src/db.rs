@@ -15,6 +15,7 @@ pub const PLAN_APPROVAL_TIMEOUT_MS: i64 = 30 * 60 * 1000;
 /// Durable notification rows kept globally.
 pub const NOTIFICATION_KEEP: i64 = 200;
 
+mod boot_maintenance;
 mod completion_report_migration;
 mod legacy_goal_migration;
 mod migrations;
@@ -41,8 +42,7 @@ pub(crate) use migrations::{
     migrate_app_settings, migrate_v10_to_v15, migrate_v11_to_v15, migrate_v12_to_v15,
     migrate_v13_to_v15, migrate_v14_to_v15, migrate_v17_to_v18, migrate_v18_to_v19,
     migrate_v19_to_v20, migrate_v20_to_v21, migrate_v37_to_v38, migrate_v7_to_v8,
-    migrate_v8_to_v15, migrate_v9_to_v15,
-    migration_backup_path, validate_session_modes,
+    migrate_v8_to_v15, migrate_v9_to_v15, migration_backup_path, validate_session_modes,
 };
 pub(crate) use mode_runs_migration::MODE_RUNS_SCHEMA;
 pub(crate) use model::PlanWorkRow;

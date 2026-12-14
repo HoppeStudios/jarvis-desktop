@@ -3,6 +3,30 @@
 > Part of the [E2E test plan](../04-e2e-test-plan.md). Plan mode, goals, user-defined modes, and scheduled tasks.
 > Scenario template, gates, and traceability live in the plan.
 
+## E2E-MODE-running-selection-survives-refresh
+
+- **Preconditions:** Isolated chat with a controllable running Agent turn and
+  delayed session-list/configuration RPC responses.
+- **Steps:** Select Plan while running; allow several list refreshes to return
+  the executing Agent configuration. Change the selection to Goal. Finish the
+  turn, delay acknowledgement, and select Agent before the older response lands.
+  Also resolve a list read started during configuration only after the write
+  settles. Repeat with a permission change in both Plan and Goal.
+- **Expected:** The latest next-turn selection never snaps back or briefly
+  flashes the older acknowledgement. The executing runtime remains pinned;
+  only idle Host configuration changes execution. In Plan and Goal, select
+  Allow everything and verify the checked item and chip retain that actual
+  permission (Goal must not display Full auto instead). The idle flush sends
+  the chosen permission unchanged. Existing mode/permission guards, including
+  the explicit Allow everything policy and narrower turn ceilings, are unchanged.
+- **Specs linked:** `03-runtime/02-agent-runtime.md` §5b.
+- **Acceptance criterion:** C / E / F / Quality.
+- **Milestone:** M6 maintenance.
+- **Status:** Partially automated. Production slice/coordination regressions:
+  `apps/desktop/test/mode-switch-running-refresh.test.mjs`; production picker
+  interactions: `apps/desktop/test/composer-permission-mode.test.mjs`.
+  These controlled renderer checks do not replace native Electron E2E.
+
 ## E2E-MODE-bundle-team-and-skills
 
 1. In an isolated modes directory, create two YAML modes with the same role

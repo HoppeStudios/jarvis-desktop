@@ -56,6 +56,7 @@ test("TaskWait terminal observation is consumed before automatic admission; time
 async function promptFixture({ enabled = true, mode = "agent", failClaim = false } = {}) {
   const handlers = new Map(), prompts = [], messages = [], finished = [];
   const host = { async call(method, params) {
+    if (method === "session.settleProjectMove") { assert.deepEqual(params, { sessionId: "s" }); return { applied: false }; }
     if (method === "settings.get") return { backgroundJobContinuationEnabled: enabled };
     if (method === "session.get") return { session: { id: "s", mode, messages: [] } };
     if (method === "session.beginTurn") return { turnId: "next" };

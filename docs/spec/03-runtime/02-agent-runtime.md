@@ -816,7 +816,19 @@ its own (ADR 0299).
 - Host configuration is mutable only while the session is idle. The renderer
   keeps mode/provider/model/thinking/permission controls editable during a run,
   treats the latest selection as next-turn state, and flushes one full
-  configuration after the terminal event.
+  configuration after the terminal event. The chip represents the selected
+  next-turn mode, not a command to change the currently executing mode.
+  Session-list refreshes must preserve that selection while it is queued or
+  awaiting acknowledgement, including reads started during a write that finish
+  after it. An acknowledgement may settle only its own choice: a newer staged
+  choice remains visible until its own Host write completes.
+- Plan and Goal both expose the existing effective permission choices: Ask,
+  Accept edits, Full auto, and Allow everything. Goal must not substitute a
+  synthetic Full auto label for the selected permission. Choosing a permission
+  during a run stages it for the next turn; it does not change current tool
+  authorization. This UI behavior does not alter the existing explicit
+  Allow everything opt-in, mode execution guards, Host permission ceilings,
+  plugin action checks, or approval ownership.
 - Changing mode/provider/model/thinking level applies to the next turn and
   recreates the pi runtime when any runtime-affecting configuration changes;
   no in-flight runtime observes a queued renderer choice.

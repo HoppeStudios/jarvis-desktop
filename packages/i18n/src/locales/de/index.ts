@@ -337,6 +337,8 @@ export const de = {
     "sessionMoved": "Verschoben nach {{name}}",
     "moveToProject": "In Projekt verschieben",
     "sessionMovedToTemporary": "Aus dem Projekt entfernt",
+    "sessionMoveQueued": "Projektwechsel zum Ende dieser Runde vorgemerkt.",
+    "sessionMoveNextTurn": "Nächste Runde: {{name}}",
     "moveRunningSessionBlocked": "Beende zuerst die laufende Sitzung.",
     "deleteRunningSessionBlocked": "Beenden Sie die laufende Sitzung, bevor Sie sie löschen.",
     "moveSessionUnavailable": "Diese Sitzung kann nicht in dieses Projekt verschoben werden.",

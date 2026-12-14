@@ -217,6 +217,12 @@ recency only breaks ties between equally relevant matches.
 ### 1.6 Sidebar project and conversation organization
 
 The sidebar is a path-keyed presentation of host-owned projects and sessions.
+The `Recent` list orders by the latest persisted user prompt or completed agent
+turn (`conversationAt`), not tool results, streaming/commentary, metadata, or
+background activity. Startup-aborted turns do not count as completed replies.
+Creation time is the baseline; older/external hosts that omit `conversationAt`
+retain their `updatedAt` fallback. The selected empty composing slot may still
+lead the list. This order survives reload without reading transcript files.
 The `Recent` heading appears first and lists the newest conversations across
 the temporary scope and retained projects, plus the temporary-chat create and
 sort controls. Project conversations show both in Recent and in their project
@@ -1508,18 +1514,19 @@ the target group based on the pointer position and persists the result.
 
 Sidebar drag/drop is implemented:
 
-- A session row is draggable while idle. Dropping it on another project group
+- A movable local session row is draggable even while running. Dropping it on another project group
   moves that session to the project: the host updates only the session's
   project association, and the transcript, attachments, tasks, revisions,
   artifacts, notifications, and scratch data stay with the session.
-- A running session is not draggable, and the session menu's project targets
-  are not available. The host rejects the move as well, so a turn that starts
-  mid-drag cannot leave the agent bound to the previous project's instructions.
+- A running move returns queued for the end of the current turn; the crumb shows
+  its next-turn destination without selecting a new workspace. Native, remote and
+  isolated sessions cannot move. A late-starting turn queues instead of changing
+  its instruction/tool/authentication scope. Invalid targets never queue.
 - The dragged row paints at opacity 0.5 and the eligible project group
   highlights with an accent outline. A session's own project group is not a
   drop target, so a same-project drag never issues a request.
 - Project reassignment is also available from the conversation topbar's
-  project crumb, which can move an idle conversation into another open
+  project crumb, which can move or queue a local conversation into another open
   project or out of any project (`session.moveProject` with `projectPath:
   null`); the sidebar session context menu does not contain a project list.
   When the moved conversation is active, the visible workspace follows it.

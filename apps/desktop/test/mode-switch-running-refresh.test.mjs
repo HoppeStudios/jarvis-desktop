@@ -11,6 +11,7 @@ const { sessionModeForPlanningState, withoutRecordKey } = await import(
   "../src/stores/helpers/store-helpers.ts"
 );
 const { api } = await import("../src/lib/api.ts");
+const { createSessionCoordination } = await import("../src/stores/runtime/session-coordination.ts");
 
 /**
  * The configuration stamp is a wall-clock comparison, so the clock must be
@@ -87,6 +88,9 @@ function storeHarness(t, { initialMode = "agent" } = {}) {
   return {
     clock,
     runtime,
+    coordination: createSessionCoordination({ ...access, runtime,
+      decorateSessions: (sessions) => sessions, withoutRecordKey,
+      untitledTaskTitle: () => "Task" }),
     slice,
     events,
     state: () => stateRef.current,
@@ -146,16 +150,16 @@ test("an in-flight configuration flush keeps the same protection while running",
   assert.equal(harness.mode(), "agent", "a queued pick outranks the Host snapshot");
 });
 
-test("the protection stays bounded to reads that started before the pick", async (t) => {
+test("a list refresh started after a queued pick cannot acknowledge that pick", async (t) => {
   const harness = storeHarness(t);
   harness.patch({ runningSessions: { session: true } });
   await harness.slice.configureActiveSession({ mode: "plan" });
 
-  // This read begins after the pick, so the Host's answer is authoritative.
+  // The Host has not received the staged choice, regardless of read start time.
   const { refreshing, read } = pendingListRead(t, harness);
   read.resolve({ sessions: [{ id: "session", title: "Session", mode: "agent" }] });
   await refreshing;
-  assert.equal(harness.mode(), "agent", "a read that saw the write may commit it");
+  assert.equal(harness.mode(), "plan", "only a successful configuration write acknowledges the pick");
 });
 
 const proposal = {
@@ -215,4 +219,83 @@ test("the plans projection rewrites the mode once no pick is queued", (t) => {
   harness.runtime.pendingSessionConfigurations.delete("session");
   harness.events.handlePlansChanged(goalProposal);
   assert.equal(harness.mode(), "goal", "a cleared queue lets the projection commit again");
+});
+for (const flushing of [false, true]) {
+  test(`a completed ${flushing ? "staged" : "idle"} write must not overwrite a newer mode pick`, async (t) => {
+    const harness = storeHarness(t);
+    const first = deferred();
+    const second = deferred();
+    const calls = [];
+    t.mock.method(api, "configureSession", (id, config) => {
+      calls.push(config);
+      return calls.length === 1 ? first.promise : second.promise;
+    });
+    let write;
+    if (flushing) {
+      harness.runtime.pendingSessionConfigurations.set("session", { mode: "plan" });
+      harness.patch({ sessions: [{ id: "session", mode: "plan" }] });
+      write = harness.coordination.flushPendingSessionConfiguration("session");
+    } else {
+      write = harness.slice.configureActiveSession({ mode: "plan" });
+    }
+    await harness.slice.configureActiveSession({ mode: "goal", permissionMode: "allow-everything" });
+    first.resolve({ session: { id: "session", mode: "plan", permissionMode: "ask" } });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(harness.mode(), "goal", "acknowledging the older write must not flash the old selection");
+    assert.equal(harness.state().sessions[0].permissionMode, "allow-everything");
+    if (!flushing) {
+      // The slice harness leaves draining to this explicit coordinator.
+      await write;
+      write = harness.coordination.flushPendingSessionConfiguration("session");
+    }
+    second.resolve({ session: { id: "session", mode: "goal", permissionMode: "allow-everything" } });
+    await write;
+    assert.equal(harness.mode(), "goal");
+    assert.equal(harness.runtime.pendingSessionConfigurations.has("session"), false);
+    assert.deepEqual(calls.map((config) => config.mode), ["plan", "goal"]);
+  });
+}
+
+for (const mode of ["plan", "goal"]) {
+  test(`${mode} keeps an explicit allow-everything selection through active-turn refreshes`, async (t) => {
+    const harness = storeHarness(t, { initialMode: mode });
+    harness.patch({ runningSessions: { session: true } });
+    const calls = [];
+    t.mock.method(api, "configureSession", async (id, config) => {
+      calls.push(config);
+      return { session: { id, ...config } };
+    });
+    await harness.slice.configureActiveSession({ mode, permissionMode: "allow-everything" });
+    for (let i = 0; i < 3; i++) {
+      const { refreshing, read } = pendingListRead(t, harness);
+      read.resolve({ sessions: [{ id: "session", mode, permissionMode: "ask" }] });
+      await refreshing;
+      assert.equal(harness.state().sessions[0].permissionMode, "allow-everything");
+    }
+    assert.equal(calls.length, 0, "the active runtime configuration must stay pinned");
+    harness.patch({ runningSessions: { session: false } });
+    await harness.coordination.flushPendingSessionConfiguration("session");
+    assert.deepEqual(calls, [{ mode, permissionMode: "allow-everything" }]);
+    assert.equal(harness.state().sessions[0].permissionMode, "allow-everything");
+  });
+}
+test("a list read begun during a flush cannot roll back its later acknowledgement", async (t) => {
+  const harness = storeHarness(t);
+  harness.runtime.pendingSessionConfigurations.set("session", { mode: "plan" });
+  harness.patch({ sessions: [{ id: "session", mode: "plan" }] });
+  const acknowledgement = deferred();
+  t.mock.method(api, "configureSession", () => acknowledgement.promise);
+  const flushing = harness.coordination.flushPendingSessionConfiguration("session");
+  const { refreshing, read } = pendingListRead(t, harness);
+  acknowledgement.resolve({ session: { id: "session", mode: "plan" } });
+  await flushing;
+  await new Promise((resolve) => setImmediate(resolve));
+  read.resolve({ sessions: [{ id: "session", mode: "agent" }] });
+  await refreshing;
+  assert.equal(harness.mode(), "plan");
+  // Protection is bounded: a fresh read after acknowledgement is authoritative.
+  const fresh = pendingListRead(t, harness);
+  fresh.read.resolve({ sessions: [{ id: "session", mode: "goal" }] });
+  await fresh.refreshing;
+  assert.equal(harness.mode(), "goal");
 });

@@ -335,6 +335,8 @@ export const zhCN = {
     sessionMoved: "已移动到 {{name}}",
     moveToProject: "移动到项目",
     sessionMovedToTemporary: "已移出项目",
+    sessionMoveQueued: "项目移动已排队，将在本轮结束后生效。",
+    sessionMoveNextTurn: "下一轮：{{name}}",
     moveRunningSessionBlocked: "请先停止运行中的会话，再移动它。",
 deleteRunningSessionBlocked: "请先停止运行中的会话，再删除它。",
     moveSessionUnavailable: "该会话无法移动到目标项目。",

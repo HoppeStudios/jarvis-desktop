@@ -50,13 +50,14 @@ test("selection uses stable encoded IDs even when labels match", async () => {
   assert.equal(expandMcpInvocation("/mcp:docs template text", [{ name: "mcp:docs", kind: "template" }]), null);
 });
 
-function promptFixture(commandService, projectPath = "/repo", remoteWorkspace) {
+function promptFixture(commandService, projectPath = "/repo", remoteWorkspace, projectAfterAbort) {
   const handlers = new Map();
   const calls = [];
   const sidecarCalls = [];
   let released = false;
   const host = { async call(method, params) {
     calls.push({ method, params });
+    if (method === "session.settleProjectMove") return { applied: false };
     if (method === "settings.get") return {};
     if (method === "session.get") return { session: { id: "target", projectPath, remoteWorkspace, messages: [] } };
     if (method === "session.beginTurn") return { turnId: "turn-1" };
@@ -76,14 +77,15 @@ function promptFixture(commandService, projectPath = "/repo", remoteWorkspace) {
     isTurnDispatchable: () => true,
     logger: { app() {} }, vendorOAuth: {}, agentExtensions: {}, cancelSessionTools() {},
     persistenceOutbox: {}, dataDir: "/unused-for-no-attachments",
-    activeTurns: new Map(), activeTurnUsages: new Map(), approvedExecutionIdsBySession: new Map(), claimedExecutionSessions: new Map(),
+    activeTurns: new Map(projectAfterAbort ? [["target", "blocking-turn"]] : []), activeTurnUsages: new Map(), approvedExecutionIdsBySession: new Map(), claimedExecutionSessions: new Map(),
     recordTurnStart() {},
     resolveAgentRuntimeLaunch: async () => ({
       projectPath, providerId: "provider", modelId: "model",
       sidecarParams: { sessionId: "target", provider: { modelConfig: { input: ["text"] } } },
     }),
     acquireSessionOperation: async () => () => { released = true; },
-    finishTurn: async () => { assert.fail("no turn failure expected"); },
+    lockAbortReason() {},
+    finishTurn: async () => { assert.ok(projectAfterAbort); projectPath = projectAfterAbort; },
     emitAgentEvent() {}, setNotificationViewingSessionId() {},
     optionalWorkspaceRoot: async () => projectPath,
     composerCommandService: commandService,
@@ -95,6 +97,13 @@ function promptFixture(commandService, projectPath = "/repo", remoteWorkspace) {
   };
 }
 
+test("busy prompt is rejected before resolving a stale pre-move launch snapshot", async () => {
+  const fixture = promptFixture(service([], []), "/source", undefined, "/target");
+  await assert.rejects(fixture.prompt("ordinary next prompt"), { errorCode: "AGENT_BUSY" });
+  assert.deepEqual(fixture.calls, [], "no settings, source snapshot or beginTurn while the old turn can settle");
+  assert.deepEqual(fixture.sidecarCalls, []);
+  assert.equal(fixture.released(), true);
+});
 test("menu selection reaches runtime with MCP instructions and preserves the visible command", async () => {
   const catalog = service([record("docs")], [ready("docs")]);
   const selected = (await catalog.buildComposerCommands("/repo")).find(c => c.kind === "mcp");
@@ -287,4 +296,20 @@ test("remote sessions do not offer or expand the local-only visualize skill", as
   const skillIds = (commands) => commands.flatMap((c) => c.kind === "skill" ? [c.skillId] : []);
   assert.ok(skillIds(await catalog.buildComposerCommands(null)).includes("pi-desktop/visualize"));
   assert.ok(!skillIds(await catalog.buildComposerCommands(null, { remote: true })).includes("pi-desktop/visualize"));
+});
+
+
+test("regenerate revalidates the post-abort project before any transcript cut", async () => {
+  const catalog = service([record("docs")], [ready("docs")]);
+  const projects = [];
+  const fixture = promptFixture({ buildComposerCommands: async (project) => {
+    projects.push(project);
+    return project === "/repo" ? catalog.buildComposerCommands(project) : [];
+  } }, "/repo", undefined, "/moved-project");
+  await assert.rejects(fixture.prompt("/mcp:docs find API docs", { truncateFromMessageId: "previous" }),
+    { errorCode: "COMPOSER_MCP_UNAVAILABLE" });
+  assert.deepEqual(projects, ["/repo", "/moved-project"]);
+  assert(!fixture.calls.some((c) => ["session.truncateFrom", "session.beginTurn", "session.appendMessage"].includes(c.method)));
+  assert.deepEqual(fixture.sidecarCalls.map((c) => c.method), ["agent.abort"]);
+  assert.equal(fixture.released(), true);
 });

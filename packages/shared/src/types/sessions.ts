@@ -35,7 +35,24 @@ export type SessionCapabilities = {
   canReadWorkspace?: boolean;
 };
 
+export type PendingSessionProjectMove = {
+  requestId: string;
+  projectPath: string | null;
+  projectId: number | null;
+  blockingTurnId: string | null;
+  requestedAt: number;
+  error?: string;
+};
+
+export type SessionProjectMoveResult = {
+  status: "queued" | "applied";
+  pendingProjectMove: PendingSessionProjectMove | null;
+  session: SessionSummary;
+};
+
 export type SessionSummary = {
+  /** Effective projectPath stays unchanged while this request waits for the turn boundary. */
+  pendingProjectMove?: PendingSessionProjectMove | null;
   remoteWorkspace?: RemoteWorkspace;
   id: string;
   /** Transcript authority. Omitted by older hosts and normalized to `desktop`. */
@@ -84,6 +101,8 @@ export type SessionSummary = {
    * git worktree. Older hosts and ordinary sessions omit it.
    */
   worktree?: SessionWorktreeSummary;
+  /** Latest user prompt or completed agent turn, excluding background activity. */
+  conversationAt?: string;
   updatedAt: string;
   createdAt: string;
 };

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { SessionSummary } from "@pi-desktop/shared";
 import { listSwitcherProjects, normalizeProjectPath } from "../lib/sidebar-preferences";
+import { isRemoteSession } from "../lib/remote-session-safety";
 import { useAppStore } from "../stores/app-store";
 import { AnchoredMenu } from "./settings/AnchoredMenu";
 import { IconChat, IconCheck, IconFolder } from "./icons";
@@ -12,10 +13,9 @@ type Target = { key: string; name: string; path: string | null };
 const TEMPORARY_KEY = "temporary";
 
 /**
- * The topbar's project crumb. For an idle local conversation it opens a menu
- * that moves the conversation into another open project or out of any
- * project (#2455); the transcript stays with the session. Running, remote,
- * native, and isolated-worktree sessions keep the static crumb.
+ * The project crumb moves local conversations at a safe turn boundary.
+ * The checkmark stays on the effective project while a request is pending.
+ * Remote, native, and isolated-worktree sessions keep the static crumb.
  */
 export function ConversationProjectMenu({
   session,
@@ -31,7 +31,6 @@ export function ConversationProjectMenu({
   const workspace = useAppStore((state) => state.workspace);
   const projectMeta = useAppStore((state) => state.projectMeta);
   const projectSort = useAppStore((state) => state.projectSort);
-  const running = useAppStore((state) => state.runningSessions[session.id] === true);
   const moveSessionProject = useAppStore((state) => state.moveSessionProject);
   const showToast = useAppStore((state) => state.showToast);
   const [open, setOpen] = useState(false);
@@ -44,9 +43,12 @@ export function ConversationProjectMenu({
       .map((entry) => ({ key: entry.key, name: entry.name, path: entry.path })),
   ], [openProjectPaths, openProjects, workspace, projectMeta, projectSort, t]);
 
+  const pending = session.pendingProjectMove;
+  const pendingName = pending ? (targets.find((target) => target.path === pending.projectPath)?.name
+    ?? pending.projectPath ?? t("project.noProject")) : null;
   const label = project ?? t("project.noProject");
   const separator = <span className="ct-sep" aria-hidden>/</span>;
-  const movable = !running && !session.worktree && session.source !== "pi-native";
+  const movable = !session.worktree && session.source !== "pi-native" && !isRemoteSession(session);
   if (!movable) {
     return project ? (
       <>
@@ -61,10 +63,11 @@ export function ConversationProjectMenu({
 
   const move = async (target: Target) => {
     setOpen(false);
-    if (busy || target.key === currentKey) return;
+    if (busy || (target.key === currentKey && !session.pendingProjectMove)) return;
     setBusy(true);
     try {
       const moved = await moveSessionProject(session.id, target.path);
+      if (moved && useAppStore.getState().sessions.find((item) => item.id === session.id)?.pendingProjectMove) return;
       showToast(
         !moved
           ? t("nav.moveSessionUnavailable")
@@ -105,6 +108,9 @@ export function ConversationProjectMenu({
         >
           {project ? <IconFolder size={12} aria-hidden /> : <IconChat size={12} aria-hidden />}
           <span className="ct-project-name">{label}</span>
+          {pending ? <span role="status" title={pending.error}>
+            {pending.error ? t("nav.moveSessionUnavailable") : t("nav.sessionMoveNextTurn", { name: pendingName })}
+          </span> : null}
         </button>
       )}
     >

@@ -531,9 +531,12 @@ shared capability contract:
   position. Repeated clicks therefore keep one empty slot per target group; an
   empty slot remains persisted until the user deletes or archives it.
 - The conversation topbar's project crumb (or a "Temporary chat" crumb for a
-  temporary session) opens a menu that moves an idle local conversation into
-  another open project or out of any project. Running, remote, native, and
-  isolated-worktree sessions show the static crumb.
+  temporary session) opens a menu that moves a local conversation into another
+  open project or out of any project. Running conversations queue the change for
+  their turn boundary and show “Next turn” with the destination; the effective
+  crumb/checkmark/workspace stay source until commit. Choosing the current project
+  cancels the queued change. Remote, native and isolated-worktree sessions retain
+  the static crumb. A committed update refreshes and reselects only the active chat.
 
 ## 6. Keyboard map (IA level)
 

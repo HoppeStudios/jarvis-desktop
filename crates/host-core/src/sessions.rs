@@ -18,6 +18,7 @@ pub use history_mutations::{
     activate_message_revision_canonical, delete_message, retract_pending_prompt, running_turn,
 };
 mod model_system;
+mod summary_metadata;
 mod usage;
 pub use usage::{record_usage, session_usage_cost};
 
@@ -98,13 +99,8 @@ fn default_thinking_level() -> String {
 
 /// Per-session permission mode (D115). `inherit` defers to the global
 /// default in settings; the rest override it for this session only.
-pub const PERMISSION_MODES: [&str; 5] = [
-    "inherit",
-    "ask",
-    "accept-edits",
-    "auto",
-    "allow-everything",
-];
+pub const PERMISSION_MODES: [&str; 5] =
+    ["inherit", "ask", "accept-edits", "auto", "allow-everything"];
 
 pub fn is_valid_permission_mode(mode: &str) -> bool {
     PERMISSION_MODES.contains(&mode)
@@ -162,6 +158,8 @@ pub struct SessionSummary {
     /// use the priority tier only when the model binding also allows it.
     #[serde(default)]
     pub fast_mode: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_at: Option<String>,
     pub updated_at: String,
     pub created_at: String,
     /// True when this session is the transcript owned by a scheduled-task run.
@@ -1432,20 +1430,9 @@ pub(crate) fn summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Sess
         // alias keeps this mapper independent of any one query's column order.
         scheduled_run: row.get("scheduled_run")?,
         fast_mode: row.get("fast_mode")?,
+        conversation_at: None,
         worktree: None,
     })
-}
-
-/// Attach isolated-worktree badges. Sessions without a worktree are untouched.
-fn attach_worktrees(db: &Database, summaries: &mut [SessionSummary]) -> Result<()> {
-    let mut worktrees = crate::session_worktrees::lifecycle::summaries(db)?;
-    if worktrees.is_empty() {
-        return Ok(());
-    }
-    for summary in summaries {
-        summary.worktree = worktrees.remove(&summary.id);
-    }
-    Ok(())
 }
 
 // ---- sessions ---------------------------------------------------------------
@@ -1458,7 +1445,7 @@ pub fn list_sessions(db: &Database) -> Result<Vec<SessionSummary>> {
     for row in rows {
         out.push(row?);
     }
-    attach_worktrees(db, &mut out)?;
+    summary_metadata::attach(db, &mut out)?;
     Ok(out)
 }
 
@@ -1619,6 +1606,7 @@ pub fn create_session_with_mode_snapshot(
         // The run row that owns this transcript is written after creation.
         scheduled_run: false,
         // A new or forked session starts without a worktree (ADR 0329).
+        conversation_at: None,
         worktree: None,
     })
 }
@@ -1672,7 +1660,7 @@ pub fn session_summary(db: &Database, id: &str) -> Result<Option<SessionSummary>
         .query_row(params![id], summary_from_row)
         .optional()?;
     if let Some(summary) = summary.as_mut() {
-        attach_worktrees(db, std::slice::from_mut(summary))?;
+        summary_metadata::attach(db, std::slice::from_mut(summary))?;
     }
     Ok(summary)
 }
@@ -2037,6 +2025,7 @@ pub fn fork_session_through(
         // A fork is the user's own conversation, not the automation's transcript.
         scheduled_run: false,
         // A new or forked session starts without a worktree (ADR 0329).
+        conversation_at: None,
         worktree: None,
     };
     let messages = records.into_iter().map(record_to_ui).collect();
@@ -2341,44 +2330,7 @@ pub fn set_automatic_session_title(
     Ok(n > 0)
 }
 
-/// Outcome of moving a session to a different project.
-pub enum MoveSessionProjectResult {
-    Moved(Box<SessionSummary>),
-    NotFound,
-    Busy,
-}
-
-/// Move an idle session to another project, or out of any project when
-/// `project_path` is `None` (it then joins the temporary group).
-///
-/// Only the session's project association and `updated_at` change: transcript,
-/// revisions, artifacts, notifications, scratch data, and runtime state belong
-/// to the session rather than the project and stay untouched. A session with a
-/// running turn is rejected so a live agent never switches instruction roots
-/// mid-turn.
-pub fn move_session_project(
-    db: &Database,
-    id: &str,
-    project_path: Option<&str>,
-) -> Result<MoveSessionProjectResult> {
-    if get_session(db, id)?.is_none() {
-        return Ok(MoveSessionProjectResult::NotFound);
-    }
-    if session_has_running_turn(db, id)? {
-        return Ok(MoveSessionProjectResult::Busy);
-    }
-    let project_id = match project_path {
-        Some(path) => Some(db.ensure_project(path, false)?),
-        None => None,
-    };
-    db.conn()
-        .prepare_cached("UPDATE sessions SET project_id = ?1, updated_at = ?2 WHERE id = ?3")?
-        .execute(params![project_id, now_ms(), id])?;
-    let Some(moved) = get_session(db, id)? else {
-        return Ok(MoveSessionProjectResult::NotFound);
-    };
-    Ok(MoveSessionProjectResult::Moved(Box::new(moved.summary)))
-}
+pub use crate::session_project_moves::{move_session_project, MoveSessionProjectResult};
 
 /// Per-message records plus their extracted index text, in input order.
 fn records_and_texts(messages: &[UiMessage]) -> (Vec<MessageRecord>, Vec<Option<String>>) {
@@ -4167,6 +4119,7 @@ pub fn begin_turn(
     provider_id: Option<&str>,
     model_id: Option<&str>,
 ) -> Result<String> {
+    crate::session_project_moves::settle(db, session_id)?;
     let id = Uuid::new_v4().to_string();
     let inserted = db
         .conn()
@@ -4331,6 +4284,13 @@ pub fn end_turn_settling(
         }
         _ => None,
     };
+    if n > 0 {
+        if let Some(id) = session_id.as_deref() {
+            if let Err(error) = crate::session_project_moves::settle(db, id) {
+                tracing::warn!(session_id = %id, %error, "pending project move failed; intent retained");
+            }
+        }
+    }
     Ok(EndTurnResult {
         updated: n > 0,
         notification,
@@ -5588,6 +5548,7 @@ mod tests {
             // Ownership is derived from `task_runs`, so an import is never one.
             scheduled_run: false,
             fast_mode: false,
+            conversation_at: None,
             worktree: None,
             created_at: "2025-01-01T00:00:00Z".into(),
             updated_at: "2025-01-02T00:00:00Z".into(),
@@ -5642,6 +5603,7 @@ mod tests {
             // Ownership is derived from `task_runs`, so an import is never one.
             scheduled_run: false,
             fast_mode: false,
+            conversation_at: None,
             worktree: None,
             created_at: "2025-01-01T00:00:00Z".into(),
             updated_at: "2025-01-01T00:00:00Z".into(),
@@ -6914,6 +6876,7 @@ mod tests {
             // Ownership is derived from `task_runs`, so an import is never one.
             scheduled_run: false,
             fast_mode: false,
+            conversation_at: None,
             worktree: None,
             created_at: "2025-01-01T00:00:00Z".into(),
             updated_at: "2025-01-01T00:00:00Z".into(),

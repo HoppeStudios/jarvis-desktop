@@ -336,6 +336,8 @@ export const ptBR = {
     sessionMoved: "Movido para {{name}}",
     moveToProject: "Mover para projeto",
     sessionMovedToTemporary: "Removido do projeto",
+    sessionMoveQueued: "Mudança de projeto na fila para o fim deste turno.",
+    sessionMoveNextTurn: "Próximo turno: {{name}}",
     moveRunningSessionBlocked: "Interrompa a sessão em execução antes de movê-la.",
     deleteRunningSessionBlocked: "Encerre a sessão em execução antes de excluí-la.",
     moveSessionUnavailable: "Esta sessão não pode ser movida para esse projeto.",

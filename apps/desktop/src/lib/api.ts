@@ -967,7 +967,7 @@ export const api = {
     invoke<{ updated: boolean }>(IPC.invoke.sessionDeriveTitle, id, title),
   /** `projectPath: null` moves the session out of its project. */
   moveSessionProject: (sessionId: string, projectPath: string | null) =>
-    invoke<{ session: SessionSummary }>(IPC.invoke.sessionMoveProject, {
+    invoke<import("@pi-desktop/shared").SessionProjectMoveResult>(IPC.invoke.sessionMoveProject, {
       sessionId,
       projectPath,
     }).then((result) => ({ ...result, session: normalizeSession(result.session) })),

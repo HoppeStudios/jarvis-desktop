@@ -65,10 +65,7 @@ impl Authorization {
     /// for `auto`. An explicit `allow-everything` selection is a deliberate
     /// human opt-in and survives the cap untouched.
     pub fn cap_permission_mode(&self, effective: String) -> String {
-        if self.host_turn
-            && self.mode != "goal"
-            && effective == "auto"
-        {
+        if self.host_turn && self.mode != "goal" && effective == "auto" {
             "accept-edits".into()
         } else {
             effective

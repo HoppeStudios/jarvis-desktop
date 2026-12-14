@@ -346,6 +346,8 @@ export const tr = {
     sessionMoved: "{{name}} konumuna taşındı",
     moveToProject: "Projeye taşı",
     sessionMovedToTemporary: "Projeden çıkarıldı",
+    sessionMoveQueued: "Proje taşıma bu turun sonu için sıraya alındı.",
+    sessionMoveNextTurn: "Sonraki tur: {{name}}",
     moveRunningSessionBlocked: "Taşımadan önce çalışan oturumu durdurun.",
     deleteRunningSessionBlocked: "Silmeden önce çalışan oturumu durdurun.",
     moveSessionUnavailable: "Bu oturum o projeye taşınamaz.",

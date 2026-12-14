@@ -1,4 +1,5 @@
 import { backgroundContinuationOrigin, backgroundCompletionMessage } from "../runtime/background-continuations";
+import { settleProjectMove } from "../runtime/session-project-move";
 import { expandMcpInvocation } from "../composer-mcp";
 import { IPC, ErrorCodes, compactionRecordId, composeMentionPrompt, findSkillMentions, isGlobalPermissionMode, isRpcTimeoutError, type AgentEventEnvelope, type AgentPromptRequest, type AgentSteerRequest, type UiMessage, type AgentQueuePushRequest, type AgentStopRequest, type AgentStopSubagentsRequest, type AskToolResolution, type GlobalPermissionMode, type MessageUsage, type PendingInteractiveRequests, type PlanExecutionFinishStatus, type PlanResolutionResult, type PlanResolveRequest, type VoiceOrigin } from "@pi-desktop/shared";
 import { modePermissionFor } from "@pi-desktop/shared";
@@ -268,19 +269,17 @@ export function registerAgentIpc({
     }
     const releaseSessionOperation = await acquireSessionOperation(req.sessionId);
     try {
-    // The mark is added while the compaction still holds the operation and
-    // cleared only when the sidecar call settles, so a prompt that acquires
-    // the operation after a compaction started always sees it here — checking
-    // before the acquire would race the compaction's own setup window.
+    // Compaction sets its mark under this lease and clears it after sidecar
+    // settlement. Check after acquisition to close the compaction setup race.
     if (compactingSessions.has(req.sessionId)) {
       throw Object.assign(new Error("Session is compacting"), {
         errorCode: ErrorCodes.AGENT_BUSY,
       });
     }
-    // Install the renderer's prompt-time snapshot before any asynchronous
-    // setup. This closes the gap where a fast completion could beat the
-    // effect that reports the active chat session. Missing or mismatched
-    // context is deliberately fail-safe.
+    // Admission precedes awaits: a running owner can commit a queued move during setup.
+    if (activeTurns.has(req.sessionId) && !req.truncateFromMessageId && req.truncateBefore === undefined) {
+      throw Object.assign(new Error("Session already has an active turn"), { errorCode: ErrorCodes.AGENT_BUSY });
+    }
     const requestedViewingSessionId =
       typeof req.viewingSessionId === "string" ? req.viewingSessionId.trim() : "";
     setNotificationViewingSessionId(
@@ -292,6 +291,7 @@ export function registerAgentIpc({
       // The run was paused, stopped or claimed meanwhile: open no durable turn.
       throw Object.assign(new Error("mode run cannot continue"), { errorCode: "MODE_CONTINUATION_SKIPPED" });
     }
+    await settleProjectMove(host, req.sessionId);
     const settings = await host.call<any>("settings.get");
     const sessionResult = await host.call<{ session?: any }>("session.get", {
       id: req.sessionId,
@@ -306,9 +306,8 @@ export function registerAgentIpc({
     if (background && (session.mode !== "agent" || settings.backgroundJobContinuationEnabled !== true || session.remoteWorkspace)) {
       throw Object.assign(new Error("Background continuation is no longer allowed"), { errorCode: "PERMISSION_DENIED" });
     }
-    // Validate explicit MCP selection before a turn or history replacement.
-    // Use the session's project, never the currently focused renderer project.
-    const mcpExpansion = !sessionMessageId && /^\/mcp:\S/.test(req.content)
+    // Validate before abort/history mutation, then revalidate a moved owner before the cut.
+    const resolveMcpExpansion = async () => !sessionMessageId && /^\/mcp:\S/.test(req.content)
       ? expandMcpInvocation(
           req.content,
           await composerCommandService.buildComposerCommands(
@@ -318,6 +317,7 @@ export function registerAgentIpc({
           Boolean(req.attachments?.length),
         )
       : null;
+    let mcpExpansion = await resolveMcpExpansion();
 
     const truncateFromMessageId =
       typeof req.truncateFromMessageId === "string"
@@ -332,13 +332,8 @@ export function registerAgentIpc({
     let revisionMeta: { rootUserId: string; revisionCount: number; activeRevision: number } | undefined;
     if (truncateFromMessageId || truncateBefore !== undefined) {
       cancelSessionTools(req.sessionId, "Session turn was replaced");
-      // Host-owned cut: the kept prefix never crosses the JSON-RPC pipe
-      // (issue #211). Abort any leftover running turn first so beginTurn
-      // cannot see AGENT_BUSY after a timed-out retry.
-      //
-      // Capture the target turn and lock the abort reason before the cancel
-      // request, as the plain abort path does: a terminal event arriving while
-      // the request is in flight must not restate this abort as a completion.
+      // Host-owned cut (#211). Freeze abort identity before cancellation;
+      // a concurrent terminal event must not restate this abort as completion.
       const regenerateTurnId = activeTurns.get(req.sessionId);
       lockAbortReason(req.sessionId, regenerateTurnId);
       if (sidecar) {
@@ -352,6 +347,11 @@ export function registerAgentIpc({
         });
       }
 
+      await settleProjectMove(host, req.sessionId);
+      session = (await host.call<{ session?: typeof session }>("session.get", {
+        id: req.sessionId, messageLimit: 1, contentLimit: 1,
+      })).session ?? session;
+      mcpExpansion = await resolveMcpExpansion();
       try {
         await persistenceOutbox.flush(() => host);
         const truncated = await host.call<{

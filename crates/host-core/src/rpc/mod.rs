@@ -19,6 +19,7 @@ mod scheduled_settings;
 mod scheduled_tools;
 mod session_configuration;
 mod session_display;
+mod session_project_moves;
 mod session_restore;
 mod session_turn_admission;
 mod todos;
@@ -2852,55 +2853,9 @@ async fn handle_request(
             )?;
             Ok(json!({ "session": session }))
         }
-        "session.moveProject" => {
-            let session_id = params
-                .get("sessionId")
-                .and_then(|v| v.as_str())
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .ok_or_else(|| rpc_err(1002, "sessionId required", "INVALID_PARAMS"))?;
-            // An explicit `null` detaches the session from its project; a
-            // missing key or a blank string remains a caller error.
-            let project_path = match params.get("projectPath") {
-                Some(Value::Null) => None,
-                value => Some(
-                    value
-                        .and_then(|v| v.as_str())
-                        .map(str::trim)
-                        .filter(|value| !value.is_empty())
-                        .ok_or_else(|| rpc_err(1002, "projectPath required", "INVALID_PARAMS"))?,
-                ),
-            };
+        "session.moveProject" | "session.settleProjectMove" => {
             let st = state.lock().await;
-            // An isolated session's worktree belongs to its project's repository.
-            let isolated = crate::session_worktrees::registry::for_owner(&st.db, session_id, None)
-                .map_err(|e| rpc_err(1000, e.to_string(), "INTERNAL"))?
-                .is_some();
-            if isolated {
-                return Err(worktree_rpc::to_rpc(
-                    crate::session_worktrees::WorktreeError::new(
-                        "WORKTREE_MOVE_UNSUPPORTED",
-                        "an isolated session cannot move to another project",
-                    ),
-                ));
-            }
-            let session = match sessions::move_session_project(&st.db, session_id, project_path)
-                .map_err(|e| rpc_err(1000, e.to_string(), "INTERNAL"))?
-            {
-                sessions::MoveSessionProjectResult::Moved(session) => session,
-                sessions::MoveSessionProjectResult::NotFound => {
-                    return Err(rpc_err(1007, "session not found", "NOT_FOUND"))
-                }
-                sessions::MoveSessionProjectResult::Busy => {
-                    return Err(rpc_err(1008, "session is running", "CONFLICT"))
-                }
-            };
-            let session = remote_tools::decorate_session(
-                &st.db,
-                serde_json::to_value(session)
-                    .map_err(|e| rpc_err(1000, e.to_string(), "INTERNAL"))?,
-            )?;
-            Ok(json!({ "session": session }))
+            session_project_moves::handle(&st.db, method, &params)
         }
         "session.restoreContext" => {
             let st = state.lock().await;

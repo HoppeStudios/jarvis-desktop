@@ -274,9 +274,7 @@ fn v37_database_widens_session_permission_check_and_keeps_rows() {
     }
     let indexes: Vec<String> = db
         .conn()
-        .prepare(
-            "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'sessions'",
-        )
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'sessions'")
         .unwrap()
         .query_map([], |row| row.get(0))
         .unwrap()
@@ -319,9 +317,7 @@ fn v37_database_widens_session_permission_check_and_keeps_rows() {
                  VALUES ('s-legacy', 'Legacy', 'agent', ?1, 4, 4)",
                 params![mode],
             )
-            .unwrap_or_else(|error| {
-                panic!("legacy mode {mode} rejected after migration: {error}")
-            });
+            .unwrap_or_else(|error| panic!("legacy mode {mode} rejected after migration: {error}"));
         db.conn()
             .execute("DELETE FROM sessions WHERE id = 's-legacy'", [])
             .unwrap();

@@ -8,6 +8,8 @@
     "packages/shared/src/changelog-zh-TW.ts": "Declarative Traditional Chinese release-note catalog kept as one independently loaded locale chunk; changelog data is exempt from the ordinary source-module size budget."
   },
   "rust": {
+    "crates/host-core/src/db/migrations.rs": "Existing migration SQL module already exceeds 1000 physical lines at cb3d5db6c; unchanged by deferred project moves. Splitting migration ownership is separate work; the existing oversized-file growth check still applies.",
+    "crates/host-core/src/permissions.rs": "Existing permission-policy module already exceeds 1000 physical lines at cb3d5db6c; unchanged by deferred project moves. Keep its security policy intact in this request; the existing oversized-file growth check still applies.",
     "crates/host-core/src/rpc/mod.rs": "Legacy RPC dispatch module; its extraction is outside this refactor scope.",
     "crates/host-core/src/sessions.rs": "Legacy session service module; its extraction is outside this refactor scope.",
     "crates/host-core/src/tools/mod.rs": "Legacy builtin tool dispatch module; its extraction is outside this refactor scope.",

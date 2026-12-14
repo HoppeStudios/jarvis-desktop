@@ -264,3 +264,28 @@ transcript-file line first, index transaction second.
     (`goals.checkpoint`) is the only way the Host learns when to come back:
     with `resumeInMinutes` the goal resumes on its own after that delay,
     without it the goal waits for the user, and a closed goal never resumes.
+
+## Deferred session project reassignment
+
+`source + running + move(target)` persists one pending intent and leaves source
+identity, workspace, instructions, MCP/plugin activation, authorization bindings
+and active tools unchanged. The request never waits for the requesting turn.
+After the blocking durable turn completes, aborts or errors, commit target and
+remove intent atomically, before resolving any successor launch snapshot.
+Terminal identity is authoritative: repeated/stale terminal events cannot apply
+or clear a newer turn's intent. Restart's orphan-turn fence precedes pending-move
+recovery and RPC serving. Recovery never starts a prompt by itself.
+
+Last valid destination wins; identical retries retain request identity; selecting
+source cancels intent even while running. Detach is a pending request with null
+target, not an absent request. Unavailable/deleted/identity-changed destinations
+keep a visible failure on the intent and fail launch, rather than silently using
+source or recreating a project. A corrected request or source cancellation
+unblocks launch. Native, remote and isolated protections remain unchanged.
+
+Electron never disposes the runtime executing a self-request. Committed binding
+reconciliation reserves the prompt setup FIFO without awaiting the operation
+lease from terminal finalization: abort/regenerate may already own it while
+joining an event-owned finalizer. The next launch independently fences before
+its snapshot and rebinds caches within its own lease. Mode continuation schedules
+rather than awaiting a prompt from its settlement callback.

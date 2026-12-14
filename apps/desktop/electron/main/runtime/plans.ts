@@ -67,6 +67,7 @@ export type PlanRuntimeDependencies = {
   persistInterruptionMessage: (sessionId: string, turnId: string, message: UiMessage) => Promise<void>;
   acquireSessionOperation: (sessionId: string) => Promise<() => void>;
   resolveAgentRuntimeLaunch: (...args: any[]) => Promise<any>;
+  reconcileSessionProject?: (sessionId: string) => Promise<unknown>;
   isQuitting: () => boolean;
   onTurnSettled?: (sessionId: string, turnId: string) => Promise<void>;
   /**
@@ -97,7 +98,7 @@ export function createPlanRuntime({
   emitAgentEvent,
   persistInterruptionMessage,
   acquireSessionOperation,
-  resolveAgentRuntimeLaunch,
+  resolveAgentRuntimeLaunch, reconcileSessionProject,
   isQuitting,
   onTurnSettled,
   onTurnEnded,
@@ -318,6 +319,20 @@ function finishTurn(
       }, 5 * 60 * 1000).unref();
     }
 
+    if (settledTurnId && reconcileSessionProject && !isQuitting()) {
+      // Reserve FIFO now, never await: abort/regenerate may own this lease
+      // while joining an event-owned finalization. Every launch also fences
+      // before its snapshot and rebinds under its own operation lease.
+      void (async () => {
+        const release = await acquireSessionOperation(id);
+        try {
+          if (await reconcileSessionProject(id)) sendToRenderer(IPC.event.sessionsChanged, { reason: "project-move", sessionId: id });
+        } finally { release(); }
+      })().catch((error: unknown) => {
+        logger.app("session", "warn", "project move settlement failed; launch remains fenced", { sessionId: id, data: String(error) });
+        sendToRenderer(IPC.event.sessionsChanged, { reason: "project-move-pending", sessionId: id });
+      });
+    }
     if (!isQuitting() && typeof onTurnEnded === "function") {
       try {
         await onTurnEnded(id, turnId, {
@@ -493,6 +508,7 @@ async function dispatchApprovedPlan(rawExecution: unknown): Promise<void> {
     claimed = true;
     claimedExecutionSessions.set(execution.id, execution.sessionId);
 
+    await runtimeState.host.call("session.settleProjectMove", { sessionId: execution.sessionId });
     const [settings, sessionResult] = await Promise.all([
       runtimeState.host.call("settings.get"),
       runtimeState.host.call<{ session?: any }>("session.get", { id: execution.sessionId, messageLimit: 1 }),
