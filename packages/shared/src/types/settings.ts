@@ -83,6 +83,8 @@ export type AppSettings = {
   imageGenerationModels?: import("../image-generation.js").ImageGenerationBinding[] | null;
   defaultProviderId?: string;
   defaultModelId?: string;
+  /** Fixed model for new local chats; absent/null keeps most-recent inheritance. */
+  newChatModel?: { providerId: string; modelId: string } | null;
   /** Opt-in local Jarvis control; independent of the selected realtime voice. */
   jarvisEnabled?: boolean;
   /** Share a bounded read-only persistent queue snapshot at Live startup. */

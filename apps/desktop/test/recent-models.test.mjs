@@ -42,6 +42,21 @@ test("deleted, disabled, unauthenticated and pure image endpoints are skipped be
   }
 });
 
+test("fixed new-chat model survives reload, overrides recency, and leaves explicit chats alone", () => {
+  const fixed = JSON.parse(JSON.stringify({ ...settings, newChatModel: ref("a", "two") }));
+  const recentModels = [ref("b", "one")];
+  assert.deepEqual(inheritedSessionModelBinding({ providers, settings: fixed, recentModels }), ref("a", "two"));
+  assert.deepEqual(inheritedSessionModelBinding({ providers, settings: fixed, recentModels, draft: ref("b", "one") }), ref("b", "one"));
+  assert.deepEqual(pinnedSessionModelBinding({ providers, settings: fixed, recentModels, session: ref("a", "one") }), ref("a", "one"));
+  for (const binding of [null, ref("missing", "one"), ref("a", "removed"), ref("a", "gpt-image-1")]) {
+    assert.deepEqual(inheritedSessionModelBinding({ providers, settings: { ...fixed, newChatModel: binding }, recentModels }), ref("b", "one"));
+  }
+  for (const unavailable of [{ enabled: false }, { hasSecret: false }]) {
+    assert.deepEqual(inheritedSessionModelBinding({ providers: [providers[0], { ...providers[1], ...unavailable }],
+      settings: { ...settings, newChatModel: ref("b", "one") }, recentModels: [ref("a", "two")] }), ref("a", "two"));
+  }
+});
+
 test("first run preserves a valid legacy selection, otherwise selects a runnable chat model", () => {
   assert.deepEqual(inheritedSessionModelBinding({ providers, settings }), ref("a", "one"));
   assert.deepEqual(inheritedSessionModelBinding({ providers, settings: { defaultProviderId: "missing", defaultModelId: "gone" } }), ref("a", "one"));

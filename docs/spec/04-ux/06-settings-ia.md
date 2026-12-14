@@ -1243,3 +1243,13 @@ the current window width:
 | Card radius | ~14px elevated stroke |
 | Toggle | **32×20** thumb 16, neutral accent on (not green) |
 | Open-target pill | leading VS Code glyph |
+
+### New-chat model preference
+
+Agent behavior â†’ Session defaults offers **Default model**. The first option,
+**Most recently used**, preserves the existing behavior. Choosing a runnable
+provider/model stores `AppSettings.newChatModel`; clearing it stores null.
+New local chats prefer this binding before recent and legacy fallback choices.
+Unavailable/deleted/disabled/unauthenticated or image-only choices fall back
+without rewriting the preference. Explicit drafts and existing chats retain
+their own model. Remote/native-owner chats retain their ownerâ€™s behavior.

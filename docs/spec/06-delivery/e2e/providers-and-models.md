@@ -2614,3 +2614,13 @@ Image-model marking explains chat/default-menu exclusion and distinguishes gener
 - **Acceptance:** Offline runtime/contract and isolated process validation.
 - **Milestone:** Maintenance.
 - **Status:** Candidate validation recorded in `docs/project/pi-180-adoption.md`.
+
+## New-chat fixed default model
+
+Open Settings â†’ Agent behavior â†’ Session defaults â†’ Default model. Choose a
+model, reopen settings, then create a chat after using another model: the new
+chat starts with the fixed choice. Existing chats and explicit drafts retain
+their selections. Choosing Most recently used restores recency. An unavailable
+saved choice remains visible and new chats fall back to a runnable model.
+Regression: `apps/desktop/test/recent-models.test.mjs` and
+`scripts/e2e-new-chat-default-model.mjs`.
