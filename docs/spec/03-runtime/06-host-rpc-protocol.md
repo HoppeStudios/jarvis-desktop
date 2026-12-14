@@ -455,19 +455,37 @@ to later refresh and inference; the vendor picker does not collect them.
   a local, non-scheduled Agent session matching these values under the same
   lock as the write. A mismatch is `CONFLICT`; guarded requests cannot also
   update its mode, permissions, thinking level, or fast mode.
-- `session.moveProject({ sessionId, projectPath })` moves an idle session to a
-  project and returns `{ session }` carrying the canonical project path. It
-  upserts the project row and updates only `sessions.project_id` and
-  `updated_at`; transcript, revisions, artifacts, notifications, and scratch
-  data stay with the session. An explicit `projectPath: null` moves the
-  session out of its project into the temporary group (`project_id` becomes
-  `NULL`, `projectPath` is omitted from the summary); older hosts reject it as
-  `INVALID_PARAMS`. Blank ids, a missing key, or blank paths are
-  `INVALID_PARAMS`, an
-  unknown session is `NOT_FOUND`, and a session with a running turn is
-  `CONFLICT` so a live agent never switches instruction roots mid-turn.
-  An isolated session is refused with `WORKTREE_MOVE_UNSUPPORTED`.
-  Additive RPC; no protocol version bump.
+- `session.moveProject({ sessionId, projectPath })` requests reassignment of a
+  local, non-native, non-isolated session to a registered absolute local project
+  root, or detaches with explicit `projectPath: null`. Missing/blank input is
+  `INVALID_PARAMS`; unknown sessions are `NOT_FOUND`; unsupported native/remote
+  scope is `PROJECT_MOVE_UNSUPPORTED`; isolated sessions retain
+  `WORKTREE_MOVE_UNSUPPORTED`. Unregistered, missing or non-directory roots fail
+  with `PROJECT_MOVE_DESTINATION_UNAVAILABLE`, without replacing existing intent.
+  The additive response is `{ session, status: "queued" | "applied",
+  pendingProjectMove }`. While running, the durable request returns `queued`
+  immediately; `session.projectPath` and all live execution scope remain source.
+  Identical outstanding destinations retain request identity; a different valid
+  destination replaces it; choosing the effective project cancels it, returning
+  `applied` without retiring a running runtime. `null` is a real detach target,
+  distinct from no pending request.
+  Complete/abort/error settles the request after its blocking turn terminates.
+  Project association and intent removal commit together; all session-owned data
+  and configuration are preserved. Failed settlement retains intent plus `error`
+  and blocks subsequent launch setup until corrected, cancelled or available.
+  Startup settles orphan turns first, then pending moves before serving RPC.
+  `session.settleProjectMove({ sessionId })` is the internal launch fence returning
+  `{ applied: boolean }`; it never waits on a running turn. Desktop calls it before
+  reading launch snapshots (not only at `beginTurn`), then rebinds under the same
+  session operation mutex as prompt setup. Terminal reconciliation reserves this
+  FIFO without awaiting it, avoiding abort/event lock joins; launch has its own
+  fence/rebind backstop. MCP prevalidation remains before destructive regenerate
+  and is repeated against a changed owner before truncation.
+  Session reads expose nullable `pendingProjectMove` with `requestId`, nullable
+  `projectPath`/`projectId`/`blockingTurnId`, `requestedAt`, and optional `error`.
+  Versioned Host KV namespace `session-project-move-v1` is an additive extension;
+  no SQLite schema/protocol version changes. Older clients may ignore fields;
+  older hosts retain their busy rejection. The immediate Rust API retains Busy.
 - `session.appendMessage`
 - `session.saveInflightMessage` — Electron-main-only checkpoint of the
   assistant reply currently streaming, including the finished `message_end`

@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { rebindCommittedProject, reconcileSessionProject } from "./session-project-move";
 import { isDeepStrictEqual } from "node:util";
 import { sessionSubagents } from "./mode-subagents";
 import {
@@ -568,6 +569,7 @@ export function createSessionLaunchRuntime({
     } = {},
   ) {
     if (!runtimeState.host) throw new Error("host unavailable");
+    if (sessionProjects.has(sessionId)) await rebindCommittedProject(sessionId, session.projectPath?.trim() || null, sessionProjects, runtimeState.sidecar);
     const remoteWorkspace = session.remoteWorkspace as { hostKey: string; path: string } | undefined;
     const remoteBoot = remoteWorkspace ? getActiveRemoteHostsBoot() : null;
     if (remoteWorkspace && !remoteBoot) throw new Error("remote host unavailable");
@@ -656,10 +658,8 @@ export function createSessionLaunchRuntime({
       }
     }
     sessionProjects.set(sessionId, projectPath ?? null);
-    // Everything below is filtered by activation scope: a plugin, MCP server or
-    // skill limited to certain projects must be invisible to a session on any
-    // other one — not merely refused when called, since a tool the model can see
-    // is a tool it will try.
+    // Project-scoped plugins, MCP servers and skills must be invisible on any
+    // other one — not just refused when called; advertised tools will be tried.
     const userSkills = await activeUserSkills(projectPath);
     await refreshUserMcp(projectPath);
     const userMcpTools = await userMcp.toolsForProject(projectPath ?? null);
@@ -979,7 +979,7 @@ export function createSessionLaunchRuntime({
     runtimeDisabledBuiltinSkills,
     loadUserSkillBody,
     resolveEffectiveCommandShell,
-    resolveAgentRuntimeLaunch,
+    resolveAgentRuntimeLaunch, reconcileSessionProject: (id: string) => reconcileSessionProject(runtimeState, sessionProjects, id),
     resolveCompletionProvider,
   };
 }

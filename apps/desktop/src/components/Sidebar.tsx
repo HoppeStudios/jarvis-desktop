@@ -1599,17 +1599,6 @@ export function Sidebar({
   const moveSessionToProject = useCallback(
     async (sessionId: string, projectPath: string, projectName: string) => {
       if (sessionId.startsWith("remote:")) return;
-      // A running turn owns the current project's instructions, tools, and
-      // working directory; the host rejects the move as well.
-      if (runningSessions[sessionId]) {
-        showToast(
-          t("nav.moveRunningSessionBlocked", {
-            defaultValue: "Stop the running session before moving it.",
-          }),
-          { variant: "warning" },
-        );
-        return;
-      }
       try {
         const moved = await moveSessionProject(sessionId, projectPath);
         if (!moved) {
@@ -1621,6 +1610,7 @@ export function Sidebar({
           );
           return;
         }
+        if (useAppStore.getState().sessions.find((item) => item.id === sessionId)?.pendingProjectMove) return;
         showToast(
           t("nav.sessionMoved", {
             name: projectName,
@@ -1632,7 +1622,7 @@ export function Sidebar({
         reportError(error);
       }
     },
-    [moveSessionProject, reportError, runningSessions, showToast, t],
+    [moveSessionProject, reportError, showToast, t],
   );
 
   /**
@@ -2159,9 +2149,9 @@ export function Sidebar({
         key={session.id}
         className={`thread-item ${active ? "active" : ""} ${archived ? "archived" : ""} ${draggingSessionId === session.id ? "is-dragging" : ""} ${selectedIds.has(session.id) ? "selected" : ""} ${options?.recent && normalizedProjectPath ? "recent-project-session" : ""}`}
         data-sidebar-session-row={session.id}
-        draggable={!running && !isRemoteSession(session)}
+        draggable={!session.worktree && session.source !== "pi-native" && !isRemoteSession(session)}
         onDragStart={(event) => {
-          if (running || isRemoteSession(session)) {
+          if (session.worktree || session.source === "pi-native" || isRemoteSession(session)) {
             event.preventDefault();
             return;
           }

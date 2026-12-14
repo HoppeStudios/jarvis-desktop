@@ -461,3 +461,11 @@ This test plan spec is accepted when:
 - [ ] AI update rules are documented and cross-linked to workflow spec.
 - [ ] Environment requirements match baseline (native macOS arm64/Intel x64,
   clean profile).
+
+### Deferred project move validation
+
+See [E2E-SESSION-running-project-move](e2e/conversation.md#e2e-session-running-project-move-self-request-at-a-durable-turn-boundary).
+Run `node scripts/e2e-running-project-move.mjs` with `PI_DESKTOP_HOST_BIN` pointing
+to the candidate Host (not the installed live Host). The standard cross-runtime
+`pnpm test:e2e` and supervision suites remain required candidate gates; the focused
+fixture does not replace installed UI qualification or authorize real chat moves.

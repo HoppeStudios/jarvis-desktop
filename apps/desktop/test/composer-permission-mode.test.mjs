@@ -27,7 +27,7 @@ test("Agent and Plan permission menus present only effective selectable modes", 
   assert.doesNotMatch(permissionControlSource, /\["inherit",/);
 });
 
-test("Goal keeps the permission chip visible but fixes it to Full auto", () => {
+test("Goal defaults to Full auto while retaining the shared permission picker", () => {
   const permissionControlSource = composerSource.slice(
     composerSource.indexOf('className="composer-permission"'),
     composerSource.indexOf('<div className="composer-right">'),
@@ -37,7 +37,8 @@ test("Goal keeps the permission chip visible but fixes it to Full auto", () => {
     composerSource,
     /const composerPermissionMode: Exclude<PermissionMode, "inherit"> =\s*\n\s*mode === "goal" \? "auto" : effectivePermissionMode;/,
   );
-  assert.match(permissionControlSource, /mode === "goal" \? undefined : "menu"/);
-  assert.match(permissionControlSource, /disabled=\{controlsBlocked \|\| mode === "goal"\}/);
-  assert.match(permissionControlSource, /permissionOpen && mode !== "goal"/);
+  assert.match(permissionControlSource, /aria-haspopup="menu"/);
+  assert.match(permissionControlSource, /disabled=\{controlsBlocked\}/);
+  assert.match(permissionControlSource, /await onSelect\(candidate\)/);
+  assert.match(composerSource, /mode === "goal" && permissive/);
 });

@@ -1,4 +1,4 @@
-import { readStoreSourceSync, readComposerSourceSync, readMainSourceSync } from "./helpers/source-contracts.mjs";
+import { readComposerSourceSync, readMainSourceSync } from "./helpers/source-contracts.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -6,93 +6,54 @@ import test from "node:test";
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 const protocol = read("../../../packages/shared/src/protocol.ts");
-const sessions = read("../../../crates/host-core/src/sessions.rs");
 const rpc = read("../../../crates/host-core/src/rpc/mod.rs");
 const main = readMainSourceSync();
 const mcpControl = read("../electron/main/mcp-control.ts");
 const api = read("../src/lib/api.ts");
-const store = readStoreSourceSync();
 const sidebar = read("../src/components/Sidebar.tsx");
 const sidebarPreferences = read("../src/lib/sidebar-preferences.ts");
 const composer = readComposerSourceSync();
 const sessionsCss = read("../src/styles/sessions.css");
 const composerCss = read("../src/styles/composer.css");
 
-test("session project move is a durable host command, not a renderer-only regroup", () => {
+test("session project moves are host-owned requests with an immediate busy backstop", () => {
   assert.match(protocol, /sessionMoveProject:\s*"pi-desktop\/session\/moveProject"/);
-  assert.match(rpc, /"session\.moveProject" =>/);
-  assert.match(rpc, /sessions::move_session_project\(&st\.db, session_id, project_path\)/);
-  assert.match(rpc, /MoveSessionProjectResult::NotFound =>[\s\S]*?NOT_FOUND/);
-  assert.match(rpc, /MoveSessionProjectResult::Busy =>[\s\S]*?CONFLICT/);
-
-  const moveBlock = sessions.match(
-    /pub fn move_session_project\([\s\S]*?\n\}\n/,
-  )?.[0] ?? "";
-  // The running-turn check lives in one shared helper so fork, move, and the
-  // bulk project delete cannot drift apart; the move path still has to use it,
-  // and the helper still has to ask the database for a running turn.
-  assert.match(moveBlock, /if session_has_running_turn\(db, id\)\?/);
-  const runningTurnHelper =
-    sessions.match(/pub fn session_has_running_turn\([\s\S]*?\n\}\n/)?.[0] ?? "";
-  assert.match(runningTurnHelper, /SELECT EXISTS\([\s\S]*?status = 'running'/);
-  assert.match(moveBlock, /Some\(path\) => Some\(db\.ensure_project\(path, false\)\?\)/);
-  // An explicit null moves the session into the temporary group (#2455).
-  assert.match(moveBlock, /None => None/);
-  assert.match(rpc, /Some\(Value::Null\) => None/);
-  assert.match(
-    moveBlock,
-    /UPDATE sessions SET project_id = \?1, updated_at = \?2 WHERE id = \?3/,
-  );
-  // Only the project association and activity stamp change: the transcript,
-  // revisions, artifacts, and scratch data belong to the session.
-  assert.doesNotMatch(moveBlock, /DELETE FROM/);
-  assert.doesNotMatch(moveBlock, /transcripts::/);
+  assert.match(rpc, /"session\.moveProject" \| "session\.settleProjectMove"/);
+  const moves = read("../../../crates/host-core/src/session_project_moves.rs");
+  assert.match(moves, /pub fn request/);
+  assert.match(moves, /pub fn settle/);
+  assert.match(moves, /if session_has_running_turn\(db, id\)\?/);
+  assert.match(moves, /MoveSessionProjectResult::Busy/);
+  assert.match(moves, /project_path: Option<String>/);
+  assert.doesNotMatch(moves, /transcripts::/);
 });
 
-test("moving a running session is rejected in Electron and in the host", () => {
-  const handler = main.match(
-    /IPC\.invoke\.sessionMoveProject,[\s\S]*?\n  \);\n/,
-  )?.[0] ?? "";
-  assert.match(handler, /activeTurns\.has\(sessionId\)/);
-  assert.match(handler, /errorCode: ErrorCodes\.AGENT_BUSY/);
-  assert.match(handler, /errorCode: ErrorCodes\.INVALID_ARGUMENT/);
-  assert.match(handler, /host\.call\("session\.moveProject", \{ sessionId, projectPath \}\)/);
-  assert.match(handler, /error\?\.data\?\.errorCode === ErrorCodes\.CONFLICT/);
-});
-
-test("a successful move rebinds the live agent to the new project", () => {
-  const handler = main.match(
-    /IPC\.invoke\.sessionMoveProject,[\s\S]*?\n  \);\n/,
-  )?.[0] ?? "";
-  assert.match(handler, /sessionProjects\.set\(sessionId, movedProjectPath\)/);
-  assert.match(handler, /sidecar\.clearProjectInstructionRoot\(sessionId\)/);
-  assert.match(handler, /sidecar\.clearVendorAuthBindings\(sessionId\)/);
-  assert.match(handler, /sidecar\s*\n?\s*\.call\("agent\.disposeSession", \{ sessionId \}\)/);
-  assert.match(handler, /sidecar\.setProjectInstructionRoot\(sessionId, movedProjectPath\)/);
+test("running self requests return queued before runtime rebinding or settlement waits", () => {
+  const handler = main.match(/IPC\.invoke\.sessionMoveProject,[\s\S]*?\n  \);\n/)?.[0] ?? "";
+  assert.match(handler, /"session\.moveProject", \{ sessionId, projectPath \}/);
+  assert.match(handler, /result.status === "queued" \|\| activeTurns.has\(sessionId\)/);
+  assert.doesNotMatch(handler, /waitForTurnSettlement|Cannot move a running session/);
+  assert.match(handler, /rebindCommittedProject/);
+  const rebind = read("../electron/main/runtime/session-project-move.ts");
+  assert.match(rebind, /clearProjectInstructionRoot/);
+  assert.match(rebind, /clearVendorAuthBindings/);
+  assert.match(rebind, /agent.disposeSession/);
   assert.match(mcpControl, /spec\("sessionMoveProject", "session\/moveProject"/);
 });
 
-test("renderer api and store expose one guarded move action", () => {
-  assert.match(
-    api,
-    /moveSessionProject:\s*\(sessionId: string, projectPath: string \| null\)/,
-  );
+test("renderer keeps the effective project while a request is pending", () => {
   assert.match(api, /IPC\.invoke\.sessionMoveProject/);
-  assert.match(
-    store,
-    /moveSessionProject: \(id: string, projectPath: string \| null\) => Promise<boolean>;/,
-  );
-
-  const storeBlock = store.match(/moveSessionProject: async \(id, projectPath\)[\s\S]*?\n  \},\n/)?.[0] ?? "";
-  assert.match(storeBlock, /state\.runningSessions\[id\]/);
-  assert.match(storeBlock, /state\.openProjectPaths\.some/);
-  assert.match(storeBlock, /await api\.moveSessionProject\(id, projectPath\)/);
+  const action = read("../src/stores/slices/session-project-move.ts");
+  assert.match(action, /result.status === "queued"/);
+  assert.match(action, /pendingProjectMove: result.pendingProjectMove/);
+  assert.match(action, /state.openProjectPaths.some/);
+  assert.doesNotMatch(action, /if \(state.runningSessions/);
 });
 
 test("sidebar sessions drag onto project groups without a menu fallback", () => {
   assert.match(sidebar, /const SESSION_DRAG_MIME = "application\/x-pi-desktop-session";/);
-  assert.match(sidebar, /draggable=\{!running && !isRemoteSession\(session\)\}/);
-  assert.match(sidebar, /if \(running \|\| isRemoteSession\(session\)\)[\s\S]*?event\.preventDefault\(\)/);
+  assert.match(sidebar, /draggable=\{!session.worktree && session.source !== "pi-native" && !isRemoteSession\(session\)\}/);
+  assert.match(sidebar, /if \(session.worktree \|\| session.source === "pi-native" \|\| isRemoteSession\(session\)\)[\s\S]*?event\.preventDefault\(\)/);
   assert.match(sidebar, /beginSessionDrag\(event, session\.id\)/);
   assert.match(sidebar, /onDragEnd=\{endSessionDrag\}/);
   assert.match(sidebar, /is-dragging/);

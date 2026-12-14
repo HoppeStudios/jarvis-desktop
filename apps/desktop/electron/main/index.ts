@@ -427,7 +427,7 @@ const {
   runtimeDisabledBuiltinSkills,
   loadUserSkillBody,
   resolveEffectiveCommandShell,
-  resolveAgentRuntimeLaunch,
+  resolveAgentRuntimeLaunch, reconcileSessionProject,
 } = createdSessionLaunchRuntime;
 
 /**
@@ -826,7 +826,7 @@ const planRuntime = createPlanRuntime({
   persistInterruptionMessage: (sessionId, turnId, message) =>
     eventPersistence.persistInterruptionMessage(sessionId, turnId, message),
   acquireSessionOperation,
-  resolveAgentRuntimeLaunch,
+  resolveAgentRuntimeLaunch, reconcileSessionProject,
   isQuitting: () => mainState.quitting,
   onTurnSettled: async (sessionId, turnId) => {
     try { await sessionCollaboration.settle(sessionId, turnId); } finally { backgroundContinuations.wake(); }

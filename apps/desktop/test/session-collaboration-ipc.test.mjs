@@ -35,6 +35,7 @@ const { registerSessionIpc } = load("../electron/main/ipc/session-ipc.ts", {
   "node:path": path,
   "@pi-desktop/shared": shared,
   "../importers": {},
+    "../runtime/session-project-move": {},
   "../jarvis/execution-policy": jarvisExecutionPolicy,
   "../codex/codex-chat-bridge": { getCodexChatBridge: () => null },
   "../services/session-collaboration": collaboration,
