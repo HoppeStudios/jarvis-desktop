@@ -1,6 +1,5 @@
 use super::*;
 
-
 // ---- legacy database reset ----------------------------------------------
 
 /// Breaking reset for pre-v7 files (D119): transcript content moved out of
