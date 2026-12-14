@@ -209,6 +209,9 @@ export const SETTINGS_NAV: SettingsNavEntry[] = [
     group: "agent",
     keywordKeys: [
       "settings.sessionDefaults",
+      "settings.defaultModel",
+      "settings.newChatModelDesc",
+      "settings.newChatModelRecent",
       "settings.execution",
       "settings.foregroundCacheWarming",
       "settings.foregroundCacheWarmingDesc",

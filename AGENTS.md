@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Policy-Sync: 2026-11-24.1
+Policy-Sync: 2026-12-14.1
 
 Mandatory rules for AI coding agents working in PI-Desktop.
 
@@ -305,6 +305,8 @@ be unsafe), then re-run the check. Do not open or update a PR that is
 behind `origin/main`.
 
 ### Fixed delivery order
+
+Run the workspace-wide JavaScript unit suite (`pnpm -r --if-present test`) locally, not in GitHub Actions. Do not add it or an equivalent full-suite invocation to PR, push, release, or manually dispatched workflows. This does not remove build, type-check, lint, narrowly scoped policy checks, Rust tests, or Electron integration tests.
 
 ```text
 1. create dedicated branch + worktree from current origin/main

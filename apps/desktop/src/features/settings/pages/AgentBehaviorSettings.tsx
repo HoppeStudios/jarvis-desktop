@@ -11,6 +11,7 @@ import type { AppSettings, GlobalPermissionMode } from "@pi-desktop/shared";
 import { useTranslation } from "react-i18next";
 import { SegmentedControl, SettingsToggle } from "../../../components/ui";
 import { SettingsMenuSelect } from "../../../components/settings/SettingsMenuSelect";
+import { NewChatModelRow } from "../../../components/settings/NewChatModelRow";
 import { ComputerUseSettings } from "../computer-use/ComputerUseSettings";
 import { CommandShellRow, SettingsCard, SettingsRow } from "../primitives";
 
@@ -28,6 +29,7 @@ export function AgentBehaviorSettings({
         title={t("settings.sessionDefaults")}
         caption={t("settings.sessionDefaultsCaption")}
       >
+        <NewChatModelRow settings={settings} saveSettings={saveSettings} />
         <SettingsRow title={t("settings.mode")} description={t("settings.modeDesc")}>
           <SegmentedControl
             value={settings.defaultMode ?? "agent"}

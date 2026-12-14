@@ -4,6 +4,16 @@ Build the latest `origin/main` plus the reviewed task changes in a request
 worktree. Reuse the installed development environment. Preserve newer goal and
 runtime changes when integrating a fix.
 
+Before building, identify the running custom installation by its archive
+SHA-256 and recorded source revision. A version label or a clean `main` does
+not establish that a candidate preserves the deployed build. Check the installed
+source changes against the candidate (including squash-merged changes),
+integrate any deployed local changes that would otherwise be lost, and verify
+the packaged update-install block and affected custom behavior before
+shutdown. If the running build cannot be identified or those checks fail,
+stop before replacing it. Record the candidate source revision and archive
+hash for the next update.
+
 Package with `node scripts/package-codex-chat-update.mjs <installed app.asar>
 <private staging directory>`. This preserves dependency and native payloads and
 rejects application code that can automatically migrate unlinked local chats.
