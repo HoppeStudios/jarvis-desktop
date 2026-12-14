@@ -317,6 +317,8 @@ export const es = {
     "sessions": "Sesiones",
     "collapseSidebar": "Contraer barra lateral",
     "expandSidebar": "Expandir barra lateral",
+    "pinnedSessionsHeight": "Altura de las sesiones fijadas: {{height}} píxeles",
+    "resizePinnedSessions": "Cambiar altura de las sesiones fijadas",
     "resizeSidebar": "Cambiar tamaño de barra lateral",
     "sidebarWidth": "Ancho de barra lateral: {{width}} píxeles",
     "resizeChatWidth": "Cambiar ancho de la conversación",

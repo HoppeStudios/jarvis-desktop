@@ -315,6 +315,8 @@ export const zhCN = {
     sessions: "会话",
     collapseSidebar: "收起侧边栏",
     expandSidebar: "展开侧边栏",
+    pinnedSessionsHeight: "固定会话高度：{{height}} 像素",
+    resizePinnedSessions: "调整固定会话高度",
     resizeSidebar: "调整侧边栏宽度",
     sidebarWidth: "侧边栏宽度：{{width}} 像素",
     resizeChatWidth: "调整对话宽度",

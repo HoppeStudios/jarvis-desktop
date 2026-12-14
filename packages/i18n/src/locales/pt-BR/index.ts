@@ -316,6 +316,8 @@ export const ptBR = {
     sessions: "Sessões",
     collapseSidebar: "Recolher barra lateral",
     expandSidebar: "Expandir barra lateral",
+    pinnedSessionsHeight: "Altura das sessões fixadas: {{height}} pixels",
+    resizePinnedSessions: "Redimensionar altura das sessões fixadas",
     resizeSidebar: "Redimensionar barra lateral",
     sidebarWidth: "Largura da barra lateral: {{width}} pixels",
     resizeChatWidth: "Redimensionar largura da conversa",

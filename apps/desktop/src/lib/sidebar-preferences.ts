@@ -292,6 +292,30 @@ export function saveSidebarWidth(value: number): void {
   write(SIDEBAR_WIDTH_KEY, clampSidebarWidth(value));
 }
 
+export const SIDEBAR_PINNED_HEIGHT_KEY = "pi.desktop.sidebarPinnedHeight";
+export const SIDEBAR_PINNED_HEIGHT_MIN = 60;
+/** Eight compact 28px rows plus seven 1px gaps and the 2px label inset. */
+export const SIDEBAR_PINNED_HEIGHT_DEFAULT = 233;
+export const SIDEBAR_PINNED_HEIGHT_MAX = 600;
+
+export function clampSidebarPinnedHeight(value: number): number {
+  if (!Number.isFinite(value)) return SIDEBAR_PINNED_HEIGHT_DEFAULT;
+  return Math.round(
+    Math.min(SIDEBAR_PINNED_HEIGHT_MAX, Math.max(SIDEBAR_PINNED_HEIGHT_MIN, value)),
+  );
+}
+
+export function loadSidebarPinnedHeight(): number {
+  const value = read(SIDEBAR_PINNED_HEIGHT_KEY);
+  return typeof value === "number"
+    ? clampSidebarPinnedHeight(value)
+    : SIDEBAR_PINNED_HEIGHT_DEFAULT;
+}
+
+export function saveSidebarPinnedHeight(value: number): void {
+  write(SIDEBAR_PINNED_HEIGHT_KEY, clampSidebarPinnedHeight(value));
+}
+
 export function projectIsPinned(path: string, meta: Record<string, ProjectMeta>): boolean {
   const key = normalizeProjectPath(path);
   return !!key && meta[key]?.pinned === true;

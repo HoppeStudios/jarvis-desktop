@@ -317,6 +317,8 @@ export const de = {
     "sessions": "Sitzungen",
     "collapseSidebar": "Seitenleiste einklappen",
     "expandSidebar": "Seitenleiste erweitern",
+    "pinnedSessionsHeight": "Höhe der angehefteten Sitzungen: {{height}} Pixel",
+    "resizePinnedSessions": "Höhe der angehefteten Sitzungen ändern",
     "resizeSidebar": "Größe der Seitenleiste ändern",
     "sidebarWidth": "Breite der Seitenleiste: {{width}} Pixel",
     "resizeChatWidth": "Gesprächsbreite ändern",

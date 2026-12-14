@@ -317,6 +317,8 @@ export const fr = {
     "sessions": "Sessions",
     "collapseSidebar": "Réduire la barre latérale",
     "expandSidebar": "Développer la barre latérale",
+    "pinnedSessionsHeight": "Hauteur des sessions épinglées : {{height}} pixels",
+    "resizePinnedSessions": "Redimensionner la hauteur des sessions épinglées",
     "resizeSidebar": "Redimensionner la barre latérale",
     "sidebarWidth": "Largeur de la barre latérale : {{width}} pixels",
     "resizeChatWidth": "Redimensionner la conversation",

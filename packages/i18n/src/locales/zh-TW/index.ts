@@ -315,6 +315,8 @@ export const zhTW = {
     sessions: "會話",
     collapseSidebar: "收起側邊欄",
     expandSidebar: "展開側邊欄",
+    pinnedSessionsHeight: "固定工作階段高度：{{height}} 像素",
+    resizePinnedSessions: "調整固定工作階段高度",
     resizeSidebar: "調整側邊欄寬度",
     sidebarWidth: "側邊欄寬度：{{width}} 畫素",
     resizeChatWidth: "調整對話寬度",

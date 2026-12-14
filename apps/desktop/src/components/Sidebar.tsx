@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
   type AnimationEventHandler as ReactAnimationEventHandler,
+  type CSSProperties as ReactCSSProperties,
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -78,7 +79,13 @@ import type {
   SessionSort,
 } from "../lib/sidebar-preferences";
 import {
+  clampSidebarPinnedHeight,
   clampSidebarWidth,
+  loadSidebarPinnedHeight,
+  saveSidebarPinnedHeight,
+  SIDEBAR_PINNED_HEIGHT_DEFAULT,
+  SIDEBAR_PINNED_HEIGHT_MAX,
+  SIDEBAR_PINNED_HEIGHT_MIN,
   SIDEBAR_WIDTH_MAX,
   SIDEBAR_WIDTH_MIN,
 } from "../lib/sidebar-preferences";
@@ -154,6 +161,14 @@ type SidebarResizeState = {
   startWidth: number;
   currentWidth: number;
   frame: number;
+  handle: HTMLDivElement;
+};
+
+type SidebarPinnedResizeState = {
+  pointerId: number;
+  startY: number;
+  startHeight: number;
+  currentHeight: number;
   handle: HTMLDivElement;
 };
 
@@ -340,6 +355,9 @@ export function Sidebar({
   const [dropProjectKey, setDropProjectKey] = useState<string | null>(null);
   const [projectsDropActive, setProjectsDropActive] = useState(false);
   const [sidebarResizing, setSidebarResizing] = useState(false);
+  const [pinnedHeight, setPinnedHeight] = useState(() => loadSidebarPinnedHeight());
+  const [pinnedResizing, setPinnedResizing] = useState(false);
+  const pinnedResizeRef = useRef<SidebarPinnedResizeState | null>(null);
   const [draggingProjectKey, setDraggingProjectKey] = useState<string | null>(null);
   const [dropIndicator, setDropIndicator] = useState<{ key: string; insertAfter: boolean } | null>(null);
   const [windowFocused, setWindowFocused] = useState(true);
@@ -469,6 +487,83 @@ export function Sidebar({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [finishSidebarResize, sidebarResizing]);
+
+  // The pinned section owns a vertical separator: dragging it down or up
+  // resizes the pinned list height, persists across restarts, and a
+  // double-click restores the eight-row default.
+  const finishPinnedResize = useCallback((commit: boolean) => {
+    const state = pinnedResizeRef.current;
+    if (!state) return;
+    pinnedResizeRef.current = null;
+    document.documentElement.removeAttribute("data-pinned-resizing");
+    const next = commit ? state.currentHeight : loadSidebarPinnedHeight();
+    setPinnedHeight(next);
+    if (commit) saveSidebarPinnedHeight(next);
+    if (state.handle.hasPointerCapture(state.pointerId)) {
+      state.handle.releasePointerCapture(state.pointerId);
+    }
+    setPinnedResizing(false);
+  }, []);
+
+  const startPinnedResize = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || pinnedResizeRef.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.focus({ preventScroll: true });
+    const startHeight = clampSidebarPinnedHeight(pinnedHeight);
+    pinnedResizeRef.current = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      startHeight,
+      currentHeight: startHeight,
+      handle: event.currentTarget,
+    };
+    setPinnedResizing(true);
+    document.documentElement.setAttribute("data-pinned-resizing", "true");
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }, [pinnedHeight]);
+
+  const movePinnedResize = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    const state = pinnedResizeRef.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+    // Dragging down grows the pinned list; dragging up shrinks it.
+    state.currentHeight = clampSidebarPinnedHeight(
+      state.startHeight + (event.clientY - state.startY),
+    );
+    setPinnedHeight(state.currentHeight);
+  }, []);
+
+  const endPinnedResize = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    if (pinnedResizeRef.current?.pointerId !== event.pointerId) return;
+    finishPinnedResize(true);
+  }, [finishPinnedResize]);
+
+  const cancelPinnedResize = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    if (pinnedResizeRef.current?.pointerId !== event.pointerId) return;
+    finishPinnedResize(false);
+  }, [finishPinnedResize]);
+
+  const handlePinnedResizeKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const current = clampSidebarPinnedHeight(pinnedHeight);
+    const next = event.key === "Home"
+      ? SIDEBAR_PINNED_HEIGHT_MIN
+      : event.key === "End"
+        ? SIDEBAR_PINNED_HEIGHT_MAX
+        : current + (event.key === "ArrowDown" ? SIDEBAR_RESIZE_STEP : -SIDEBAR_RESIZE_STEP);
+    const clamped = clampSidebarPinnedHeight(next);
+    if (clamped === current) return;
+    setPinnedHeight(clamped);
+    saveSidebarPinnedHeight(clamped);
+  }, [pinnedHeight]);
+
+  const resetPinnedHeight = useCallback(() => {
+    if (pinnedResizeRef.current) finishPinnedResize(false);
+    setPinnedHeight(SIDEBAR_PINNED_HEIGHT_DEFAULT);
+    saveSidebarPinnedHeight(SIDEBAR_PINNED_HEIGHT_DEFAULT);
+  }, [finishPinnedResize]);
 
   useEffect(() => {
     return () => {
@@ -709,9 +804,12 @@ export function Sidebar({
       );
       if (byCreated !== 0) return byCreated;
     } else {
+      // Order at conversation boundaries (#2406): tool and metadata writes
+      // must not reshuffle rows, matching the Recent list in
+      // sidebar-recent-sessions.ts.
       const byRecent = compareOptionalDate(
-        optionalTimestamp(a.updatedAt),
-        optionalTimestamp(b.updatedAt),
+        optionalTimestamp(a.conversationAt ?? a.updatedAt),
+        optionalTimestamp(b.conversationAt ?? b.updatedAt),
         true,
       );
       if (byRecent !== 0) return byRecent;
@@ -2599,6 +2697,7 @@ export function Sidebar({
             className="sidebar-pinned-sessions"
             aria-labelledby="sidebar-pinned-label"
             data-sidebar-session-section="pinned"
+            style={{ "--sidebar-pinned-height": `${pinnedHeight}px` } as ReactCSSProperties}
           >
             <div className="sidebar-list-toolbar sidebar-list-toolbar-secondary">
               <span id="sidebar-pinned-label" className="sidebar-list-label">
@@ -2608,6 +2707,24 @@ export function Sidebar({
             <div className="sidebar-session-group-body pinned" onScroll={() => closeMenus(false)}>
               {renderSessionRows(pinnedSessions, { global: true })}
             </div>
+            <div
+              className={cx("sidebar-pinned-resize-handle no-drag", pinnedResizing && "is-resizing")}
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label={t("nav.resizePinnedSessions")}
+              aria-valuemin={SIDEBAR_PINNED_HEIGHT_MIN}
+              aria-valuemax={SIDEBAR_PINNED_HEIGHT_MAX}
+              aria-valuenow={pinnedHeight}
+              aria-valuetext={t("nav.pinnedSessionsHeight", { height: pinnedHeight })}
+              tabIndex={0}
+              onPointerDown={startPinnedResize}
+              onPointerMove={movePinnedResize}
+              onPointerUp={endPinnedResize}
+              onPointerCancel={cancelPinnedResize}
+              onLostPointerCapture={cancelPinnedResize}
+              onKeyDown={handlePinnedResizeKeyDown}
+              onDoubleClick={resetPinnedHeight}
+            />
           </section>
         ) : null}
 

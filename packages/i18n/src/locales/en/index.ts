@@ -324,6 +324,8 @@ export const en = {
     sessions: "Sessions",
     collapseSidebar: "Collapse sidebar",
     expandSidebar: "Expand sidebar",
+    pinnedSessionsHeight: "Pinned sessions height: {{height}} pixels",
+    resizePinnedSessions: "Resize pinned sessions",
     resizeSidebar: "Resize sidebar",
     sidebarWidth: "Sidebar width: {{width}} pixels",
     resizeChatWidth: "Resize conversation width",

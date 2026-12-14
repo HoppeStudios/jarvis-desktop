@@ -322,6 +322,8 @@ export const ko = {
     sessions: "세션",
     collapseSidebar: "사이드바 접기",
     expandSidebar: "사이드바 펼치기",
+    pinnedSessionsHeight: "고정된 세션 높이: {{height}}픽셀",
+    resizePinnedSessions: "고정된 세션 높이 조절",
     resizeSidebar: "사이드바 크기 조절",
     sidebarWidth: "사이드바 너비: {{width}}픽셀",
     resizeChatWidth: "대화 너비 조절",

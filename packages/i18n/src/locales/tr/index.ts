@@ -326,6 +326,8 @@ export const tr = {
     sessions: "Oturumlar",
     collapseSidebar: "Kenar çubuğunu daralt",
     expandSidebar: "Kenar çubuğunu genişlet",
+    pinnedSessionsHeight: "Sabitlenmiş oturum yüksekliği: {{height}} piksel",
+    resizePinnedSessions: "Sabitlenmiş oturum yüksekliğini ayarla",
     resizeSidebar: "Kenar çubuğu genişliğini ayarla",
     sidebarWidth: "Kenar çubuğu genişliği: {{width}} piksel",
     resizeChatWidth: "Sohbet genişliğini ayarla",
