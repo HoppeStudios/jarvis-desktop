@@ -160,7 +160,11 @@ export function SidebarFooter() {
         ? `v${appVersion}`
         : t("nav.buildUnknown");
   const buildTitle = updateReady
-    ? t("updates.available", { version: update?.availableVersion ?? "" })
+    ? `${t("updates.available", { version: update?.availableVersion ?? "" })}${
+        update?.installBlocked === true
+          ? ` ${t("updates.installBlockedHint")}`
+          : ""
+      }`
     : t("nav.checkForUpdates");
 
   return (

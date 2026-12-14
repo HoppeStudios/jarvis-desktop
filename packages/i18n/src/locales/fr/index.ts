@@ -220,6 +220,8 @@ export const fr = {
     "availableBadge": "Mise à jour disponible actuelle",
     download: "Télécharger la mise à jour",
     "manualHint": "Téléchargez la nouvelle version à partir de la page des versions.",
+    "installBlockedHint":
+      "Une version plus récente est signalée, mais son installation est désactivée dans ce déploiement ; la maintenance recompilera depuis les sources.",
     "error": "Impossible de vérifier les mises à jour : {{message}}",
     "dismiss": "Ignorer",
     "devDisabled": "Les mises à jour sont désactivées dans les versions de développement.",

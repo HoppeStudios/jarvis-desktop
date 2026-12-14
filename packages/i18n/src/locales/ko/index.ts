@@ -229,6 +229,8 @@ export const ko = {
     availableBadge: "업데이트 가능",
     download: "업데이트 다운로드",
     manualHint: "릴리스 페이지에서 새 버전을 다운로드하세요.",
+    installBlockedHint:
+      "새 버전을 알려주지만 이 배포에서는 설치가 비활성화되어 있습니다. 유지 보수는 소스에서 다시 빌드합니다.",
     error: "업데이트를 확인할 수 없습니다: {{message}}",
     dismiss: "닫기",
     devDisabled: "개발 빌드에서는 업데이트가 비활성화됩니다.",

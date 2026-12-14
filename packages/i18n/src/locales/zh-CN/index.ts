@@ -222,6 +222,8 @@ export const zhCN = {
     availableBadge: "可用更新",
     download: "下载更新",
     manualHint: "请前往发布页下载新版本。",
+    installBlockedHint:
+      "会提示有新版本，但此部署已禁用安装；维护时从源码重新构建。",
     error: "检查更新失败：{{message}}",
     dismiss: "忽略",
     devDisabled: "开发版本不支持自动更新。",

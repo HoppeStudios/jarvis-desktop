@@ -219,6 +219,8 @@ export const ptBR = {
     availableBadge: "Atualização disponível",
     download: "Baixar atualização",
     manualHint: "Baixe a nova versão na página de lançamentos.",
+    installBlockedHint:
+      "As atualizações são informadas, mas instalá-las está desativado neste deployment; a manutenção recompila do código-fonte.",
     error: "Não foi possível verificar atualizações: {{message}}",
     dismiss: "Dispensar",
     devDisabled: "As atualizações estão desativadas em compilações de desenvolvimento.",

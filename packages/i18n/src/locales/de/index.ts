@@ -220,6 +220,8 @@ export const de = {
     "availableBadge": "Verfügbares Update",
     download: "Update herunterladen",
     "manualHint": "Laden Sie die neue Version von der Release-Seite herunter.",
+    "installBlockedHint":
+      "Neuere Versionen werden angezeigt, das Installieren ist in diesem Deployment jedoch deaktiviert; die Wartung baut aus dem Quellcode neu.",
     "error": "Konnte nicht nach Updates suchen: {{message}}",
     "dismiss": "Verwerfen",
     "devDisabled": "Updates sind in Entwicklungs-Builds deaktiviert.",

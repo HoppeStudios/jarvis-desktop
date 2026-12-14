@@ -229,6 +229,8 @@ export const tr = {
     availableBadge: "Kullanılabilir güncelleme",
     download: "Güncellemeyi indir",
     manualHint: "Yeni sürümü yayınlar sayfasından indirin.",
+    installBlockedHint:
+      "Yeni sürüm bildirilir, ancak bu dağıtımda kurulum kapalıdır; bakım kaynaktan yeniden derlenerek yapılır.",
     error: "Güncellemeler denetlenemedi: {{message}}",
     dismiss: "Kapat",
     devDisabled: "Geliştirme derlemelerinde güncellemeler kapalıdır.",

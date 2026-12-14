@@ -61,6 +61,12 @@ export type UpdateState = {
   preference: UpdatePreference;
   defaultPreference: UpdatePreference;
   automaticSupported: boolean;
+  /**
+   * True when this deployment forbids installing an update at all: the feed is
+   * still checked and a newer version is reported, but download, install and
+   * install-on-quit are refused. Deployment policy, not a user preference.
+   */
+  installBlocked?: boolean;
   /** Manual-mode banner is shown once for each discovered version. */
   manualReminder?: boolean;
   status: UpdateStatus;

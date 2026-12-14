@@ -100,7 +100,7 @@ test("main process registers update handlers and the auto-check lifecycle", () =
 
 test("updater gates delivery mode by platform and delivery policy", () => {
   // The pure policy tests cover platform capability and portable defaults.
-  assert.match(updaterSource, /resolveUpdateModePolicy/);
+  assert.match(updaterSource, /resolveUpdateModeWithInstallPolicy/);
   assert.match(updaterSource, /resolveDefaultUpdatePreference/);
   assert.match(updaterSource, /supportsAutomaticUpdates/);
   assert.match(updaterSource, /piDistribution/);

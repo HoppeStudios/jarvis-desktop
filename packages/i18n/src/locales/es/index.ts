@@ -220,6 +220,8 @@ export const es = {
     "availableBadge": "Actualización disponible",
     download: "Descargar actualización",
     "manualHint": "Descargue la nueva versión desde la página de lanzamientos.",
+    "installBlockedHint":
+      "Se informa de una versión más nueva, pero instalarla está desactivado en este despliegue; el mantenimiento recompila desde el código fuente.",
     "error": "No se pudieron buscar actualizaciones: {{message}}",
     "dismiss": "Descartar",
     "devDisabled": "Las actualizaciones están deshabilitadas en las compilaciones de desarrollo.",

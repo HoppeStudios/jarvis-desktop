@@ -42,12 +42,22 @@ local changes this repository carries. Only state outside the install
 directory survives: `~\.pi-desktop` (sessions, secrets, plugins, `pi.sqlite`
 settings) and `%APPDATA%\PI-Desktop`.
 
-Two things keep this deployment authoritative today. The packaged build
+Three things keep this deployment authoritative today. The packaged build
 advertises a portable/zip Windows distribution, so
 `apps/desktop/electron/main/update-policy.ts` resolves the mode to `manual` and
-the updater cancels any automatic download; and the stored `updatePreference`
-is `manual` in the host `kv` settings. The remaining exposure is a notification
-link that a human can still follow into an official installer. After any such
-update, re-deploy with the steps above: `install-asar-swap.ps1` keeps the
-replaced archive in `%LOCALAPPDATA%\AgentStackRestart\backup\`, and the
-installed hash recorded here is the check that the local build is back.
+the updater cancels any automatic download; the stored `updatePreference`
+is `manual` in the host `kv` settings; and the install policy is hard-coded:
+`isAppUpdateInstallBlocked` refuses `download()` and `install()` outright and
+`resolveUpdateModeWithInstallPolicy` downgrades any `in-app` mode to `manual`,
+so no build configuration can reintroduce a bundle-replacing path by accident.
+Feed checks keep running: the version chip still reports a newer release
+(with the `updates.installBlockedHint` tooltip) and the settings card keeps its
+manual "View release" action, only never a download or restart button.
+
+The single escape hatch is the environment variable `PI_DESKTOP_ALLOW_APP_UPDATE`
+set to exactly `1` in the environment the app launches with, for a deliberate
+agent-driven upstream update. Unset, empty or any other value keeps the block
+on. After any such update, re-deploy with the steps above:
+`install-asar-swap.ps1` keeps the replaced archive in
+`%LOCALAPPDATA%\AgentStackRestart\backup\`, and the installed hash recorded
+here is the check that the local build is back.

@@ -222,6 +222,8 @@ export const zhTW = {
     availableBadge: "可用更新",
     download: "下載更新",
     manualHint: "請前往釋出頁下載新版本。",
+    installBlockedHint:
+      "會提示有新版本，但此部署已停用安裝；維護時從原始碼重新組建。",
     error: "檢查更新失敗：{{message}}",
     dismiss: "忽略",
     devDisabled: "開發版本不支援自動更新。",

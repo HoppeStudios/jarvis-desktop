@@ -227,6 +227,8 @@ export const en = {
     availableBadge: "Available update",
     download: "Download update",
     manualHint: "Download the new version from the releases page.",
+    installBlockedHint:
+      "Updates are reported, but installing them is disabled in this deployment; maintenance rebuilds from source.",
     error: "Couldn't check for updates: {{message}}",
     dismiss: "Dismiss",
     devDisabled: "Updates are disabled in development builds.",
