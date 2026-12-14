@@ -10,6 +10,7 @@ export const RECENT_SESSIONS_INITIAL_COUNT = RECENT_SESSIONS_PAGE_SIZE;
 interface RecentSessionLike {
   id: string;
   updatedAt?: string | null;
+  conversationAt?: string | null;
 }
 
 function recentTimestamp(value?: string | null): number {
@@ -25,7 +26,7 @@ function recentTimestamp(value?: string | null): number {
  *
  * `leadId` keeps the selected composing slot ahead of ordinary history while
  * a background append makes another row newer (#2405). Only that one row
- * moves: other empty sessions keep their updated-time order, so selecting a
+ * moves: other empty sessions keep their conversation-time order, so selecting a
  * row never reorders the rest of the list.
  */
 export function selectRecentSessions<T extends RecentSessionLike>(
@@ -36,7 +37,7 @@ export function selectRecentSessions<T extends RecentSessionLike>(
   const ordered = sessions
     .filter((session) => !excludedIds.has(session.id))
     .sort((a, b) => {
-      const byRecent = recentTimestamp(b.updatedAt) - recentTimestamp(a.updatedAt);
+      const byRecent = recentTimestamp(b.conversationAt ?? b.updatedAt) - recentTimestamp(a.conversationAt ?? a.updatedAt);
       if (byRecent !== 0 && !Number.isNaN(byRecent)) return byRecent;
       return a.id.localeCompare(b.id);
     });

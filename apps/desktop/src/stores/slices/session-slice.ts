@@ -221,13 +221,22 @@ export function createSessionSlice({
     // merge several reads into one, so its snapshot provably predates a
     // `configureSession` issued after `requestedAt` and must not undo it.
     const requestedAt = Date.now();
+    const configurationsPendingAtRead = new Set([
+      ...(runtime?.pendingSessionConfigurations?.keys() ?? []),
+      ...(runtime?.sessionConfigurationFlushes?.keys() ?? []),
+    ]);
     const result = await api.listSessions();
     set((state) => {
       const next = result.sessions.map((session) => {
         const host = safeSessionSummary(session);
         // Harnesses that exercise the coordinator alone pass no runtime.
         const writtenAt = runtime?.sessionConfigurationStamp?.(host.id) ?? 0;
-        return writtenAt > requestedAt
+        // A list read cannot acknowledge a configuration the Host has not
+        // received yet, even if the read started after the selection.
+        const configurationPending = configurationsPendingAtRead.has(host.id)
+          || runtime?.pendingSessionConfigurations?.has(host.id)
+          || runtime?.sessionConfigurationFlushes?.has(host.id);
+        return configurationPending || writtenAt > requestedAt
           ? keepLocalSessionConfiguration(host, state.sessions)
           : host;
       });
@@ -1011,7 +1020,10 @@ export function createSessionSlice({
         sessions: state.sessions.map((session) =>
           session.id === sessionId
             ? {
-                ...result.session,
+                ...applyOptimisticSessionConfiguration(
+                  result.session,
+                  runtime.pendingSessionConfigurations.get(sessionId) ?? {},
+                ),
                 pinned: sessionIsPinned(sessionId, state.sessionMeta),
                 archived: sessionIsArchived(sessionId, state.sessionMeta),
               }

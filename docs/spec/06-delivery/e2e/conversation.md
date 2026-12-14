@@ -5291,6 +5291,20 @@ Build two actual runtimes with identical configuration and different scratch dir
 - **Milestone**: M6
 - **Status**: Documented (the Electron user-path regression test `composer-placeholder-metrics-user-path.test.mjs` verifies Host-assigned `turn_...` ids, immediate TTFT, one-second TPS sampling, and lifecycle clearing; source-contract coverage remains in `composer-placeholder-context.test.mjs`)
 
+### Recent conversation boundary ordering
+
+- Submit a prompt in an older chat: it moves above the other chat.
+- Tool results, commentary/streaming, and metadata while running do not reorder.
+- Complete the other agent turn: that chat moves to the top. Aborted startup
+  recovery and background accounting must not move chats.
+- Reload the renderer and reopen host storage: ordering remains the same.
+- Older/external summaries without `conversationAt` retain timestamp fallback;
+  pinned exclusions and the empty composing-slot lead remain unchanged.
+
+Automation: `sidebar-recent-sessions.test.mjs`, host
+`conversation_recency_survives_reload_and_ignores_background_activity`, and
+`scripts/e2e-conversation-recency.mjs`.
+
 ## E2E-SESSION-running-project-move: self-request at a durable turn boundary
 
 - **Preconditions**: isolated profile; registered source/target directories with

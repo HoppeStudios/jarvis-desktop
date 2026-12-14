@@ -15,6 +15,7 @@ pub const PLAN_APPROVAL_TIMEOUT_MS: i64 = 30 * 60 * 1000;
 /// Durable notification rows kept globally.
 pub const NOTIFICATION_KEEP: i64 = 200;
 
+mod boot_maintenance;
 mod completion_report_migration;
 mod legacy_goal_migration;
 mod migrations;

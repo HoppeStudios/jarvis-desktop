@@ -18,6 +18,7 @@ pub use history_mutations::{
     activate_message_revision_canonical, delete_message, retract_pending_prompt, running_turn,
 };
 mod model_system;
+mod summary_metadata;
 mod usage;
 pub use usage::{record_usage, session_usage_cost};
 
@@ -157,6 +158,8 @@ pub struct SessionSummary {
     /// use the priority tier only when the model binding also allows it.
     #[serde(default)]
     pub fast_mode: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_at: Option<String>,
     pub updated_at: String,
     pub created_at: String,
     /// True when this session is the transcript owned by a scheduled-task run.
@@ -1427,20 +1430,9 @@ pub(crate) fn summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Sess
         // alias keeps this mapper independent of any one query's column order.
         scheduled_run: row.get("scheduled_run")?,
         fast_mode: row.get("fast_mode")?,
+        conversation_at: None,
         worktree: None,
     })
-}
-
-/// Attach isolated-worktree badges. Sessions without a worktree are untouched.
-fn attach_worktrees(db: &Database, summaries: &mut [SessionSummary]) -> Result<()> {
-    let mut worktrees = crate::session_worktrees::lifecycle::summaries(db)?;
-    if worktrees.is_empty() {
-        return Ok(());
-    }
-    for summary in summaries {
-        summary.worktree = worktrees.remove(&summary.id);
-    }
-    Ok(())
 }
 
 // ---- sessions ---------------------------------------------------------------
@@ -1453,7 +1445,7 @@ pub fn list_sessions(db: &Database) -> Result<Vec<SessionSummary>> {
     for row in rows {
         out.push(row?);
     }
-    attach_worktrees(db, &mut out)?;
+    summary_metadata::attach(db, &mut out)?;
     Ok(out)
 }
 
@@ -1614,6 +1606,7 @@ pub fn create_session_with_mode_snapshot(
         // The run row that owns this transcript is written after creation.
         scheduled_run: false,
         // A new or forked session starts without a worktree (ADR 0329).
+        conversation_at: None,
         worktree: None,
     })
 }
@@ -1667,7 +1660,7 @@ pub fn session_summary(db: &Database, id: &str) -> Result<Option<SessionSummary>
         .query_row(params![id], summary_from_row)
         .optional()?;
     if let Some(summary) = summary.as_mut() {
-        attach_worktrees(db, std::slice::from_mut(summary))?;
+        summary_metadata::attach(db, std::slice::from_mut(summary))?;
     }
     Ok(summary)
 }
@@ -2032,6 +2025,7 @@ pub fn fork_session_through(
         // A fork is the user's own conversation, not the automation's transcript.
         scheduled_run: false,
         // A new or forked session starts without a worktree (ADR 0329).
+        conversation_at: None,
         worktree: None,
     };
     let messages = records.into_iter().map(record_to_ui).collect();
@@ -5554,6 +5548,7 @@ mod tests {
             // Ownership is derived from `task_runs`, so an import is never one.
             scheduled_run: false,
             fast_mode: false,
+            conversation_at: None,
             worktree: None,
             created_at: "2025-01-01T00:00:00Z".into(),
             updated_at: "2025-01-02T00:00:00Z".into(),
@@ -5608,6 +5603,7 @@ mod tests {
             // Ownership is derived from `task_runs`, so an import is never one.
             scheduled_run: false,
             fast_mode: false,
+            conversation_at: None,
             worktree: None,
             created_at: "2025-01-01T00:00:00Z".into(),
             updated_at: "2025-01-01T00:00:00Z".into(),
@@ -6880,6 +6876,7 @@ mod tests {
             // Ownership is derived from `task_runs`, so an import is never one.
             scheduled_run: false,
             fast_mode: false,
+            conversation_at: None,
             worktree: None,
             created_at: "2025-01-01T00:00:00Z".into(),
             updated_at: "2025-01-01T00:00:00Z".into(),
