@@ -22,6 +22,7 @@ export type SessionModelProvider = {
 };
 
 export type SessionModelSettings = {
+  newChatModel?: { providerId: string; modelId: string } | null;
   defaultProviderId?: string;
   defaultModelId?: string;
   imageGeneration?: SessionModelRef | null;
@@ -60,7 +61,7 @@ export function availableRecentModels(
 }
 
 /**
- * Snapshot the most recent available binding when a chat is created.
+ * Snapshot the chosen new-chat default, or most recent available binding.
  * Explicit drafts and existing session bindings keep their own selection.
  */
 export function inheritedSessionModelBinding({
@@ -87,7 +88,9 @@ export function inheritedSessionModelBinding({
   const legacy = settings?.defaultProviderId && settings.defaultModelId
     ? [{ providerId: settings.defaultProviderId, modelId: settings.defaultModelId }]
     : [];
-  const inherited = [...recentModels, ...legacy, ...fallbackCandidates].find(entry =>
+  const preferred = settings?.newChatModel;
+  const defaults = preferred?.providerId && preferred.modelId ? [preferred] : [];
+  const inherited = [...defaults, ...recentModels, ...legacy, ...fallbackCandidates].find(entry =>
     availableRecentModels([entry], providers, settings, discovered).length > 0,
   );
   const providerId = draft?.providerId ?? inherited?.providerId;
