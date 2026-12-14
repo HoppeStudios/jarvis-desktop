@@ -37,7 +37,11 @@ try {
       id: role, role, content: "Background work", createdAt: new Date(at + 100000).toISOString(), status: "complete",
     }});
   }
-  await host.call("session.configure", { id: b.id, mode: "agent", permissionMode: "ask" });
+  await assert.rejects(
+    host.call("session.configure", { id: b.id, mode: "agent", permissionMode: "ask" }),
+    error => error.errorCode === "PLAN_CONFIGURATION_BLOCKED",
+    "active runtime configuration stays pinned; the renderer stages next-turn choices",
+  );
   let rows = await list();
   assert.equal(rows.find(row => row.id === b.id).conversationAt, before);
   assert.deepEqual(ids(rows), [a.id, b.id]);
