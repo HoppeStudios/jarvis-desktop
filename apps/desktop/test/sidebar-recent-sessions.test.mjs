@@ -13,6 +13,21 @@ import {
 } from "../src/lib/sidebar-recent-sessions-settings.ts";
 
 const at = (minutes) => new Date(Date.UTC(2026, 0, 1, 0, minutes)).toISOString();
+test("conversation recency ignores background updates and advances at prompt/end boundaries", () => {
+  const a = { id: "a", updatedAt: at(1), conversationAt: at(1) };
+  const b = { id: "b", updatedAt: at(2), conversationAt: at(2) };
+  const order = () => selectRecentSessions([a, b], new Set()).map(s => s.id);
+  assert.deepEqual(order(), ["b", "a"]);
+  a.updatedAt = at(9); // tool results, streaming snapshots, metadata
+  assert.deepEqual(order(), ["b", "a"]);
+  a.conversationAt = at(10); // submitted prompt
+  assert.deepEqual(order(), ["a", "b"]);
+  b.conversationAt = at(11); // completed agent turn
+  assert.deepEqual(order(), ["b", "a"]);
+  b.updatedAt = at(20);
+  assert.deepEqual(order(), ["b", "a"]);
+});
+
 test("recent sessions merge project and temporary chats newest first, without pins", () => {
   const sessions = [
     { id: "project-old", projectPath: "/a", updatedAt: at(1) },

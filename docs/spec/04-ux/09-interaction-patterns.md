@@ -217,6 +217,12 @@ recency only breaks ties between equally relevant matches.
 ### 1.6 Sidebar project and conversation organization
 
 The sidebar is a path-keyed presentation of host-owned projects and sessions.
+The `Recent` list orders by the latest persisted user prompt or completed agent
+turn (`conversationAt`), not tool results, streaming/commentary, metadata, or
+background activity. Startup-aborted turns do not count as completed replies.
+Creation time is the baseline; older/external hosts that omit `conversationAt`
+retain their `updatedAt` fallback. The selected empty composing slot may still
+lead the list. This order survives reload without reading transcript files.
 The `Recent` heading appears first and lists the newest conversations across
 the temporary scope and retained projects, plus the temporary-chat create and
 sort controls. Project conversations show both in Recent and in their project

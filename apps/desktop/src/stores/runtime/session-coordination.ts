@@ -20,6 +20,7 @@ import {
 } from "../../lib/session-fork";
 import { EMPTY_SESSION_WINDOW } from "../../lib/session-create";
 import { inheritedSessionModelBinding } from "../../lib/session-model";
+import { applyOptimisticSessionConfiguration } from "../../lib/session-thinking";
 import {
   clearSessionPanes,
   retainSessionPane,
@@ -100,7 +101,10 @@ export function createSessionCoordination({
             sessions: state.sessions.map((session) =>
               session.id === sessionId
                 ? {
-                    ...result.session,
+                    ...applyOptimisticSessionConfiguration(
+                      result.session,
+                      runtime.pendingSessionConfigurations.get(sessionId) ?? {},
+                    ),
                     pinned: sessionIsPinned(sessionId, state.sessionMeta),
                     archived: sessionIsArchived(sessionId, state.sessionMeta),
                   }

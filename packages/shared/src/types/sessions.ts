@@ -84,6 +84,8 @@ export type SessionSummary = {
    * git worktree. Older hosts and ordinary sessions omit it.
    */
   worktree?: SessionWorktreeSummary;
+  /** Latest user prompt or completed agent turn, excluding background activity. */
+  conversationAt?: string;
   updatedAt: string;
   createdAt: string;
 };
