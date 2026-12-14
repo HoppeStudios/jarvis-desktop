@@ -29,3 +29,25 @@ After relaunch, independently verify the installed archive hash, a native Codex
 shared history, an unlinked local Qwen history with its original provider and
 model, an older Pi history and new runtime logs. Source merge, successful build,
 task exit and installed acceptance are separate checks.
+
+## Published updates replace this deployment
+
+`electron-updater` in `apps/desktop/electron/main/updater.ts` installs whole
+platform installers from the feed baked into the build: GitHub releases of the
+upstream repository named in `apps/desktop/package.json` (`publish`) and copied
+to `resources\app-update.yml`. It never patches single files. A published
+update therefore overwrites `resources\app.asar`, `resources\bin\pi-desktop-host-core.exe`
+and every bundled `resources\` payload with upstream builds, which drops the
+local changes this repository carries. Only state outside the install
+directory survives: `~\.pi-desktop` (sessions, secrets, plugins, `pi.sqlite`
+settings) and `%APPDATA%\PI-Desktop`.
+
+Two things keep this deployment authoritative today. The packaged build
+advertises a portable/zip Windows distribution, so
+`apps/desktop/electron/main/update-policy.ts` resolves the mode to `manual` and
+the updater cancels any automatic download; and the stored `updatePreference`
+is `manual` in the host `kv` settings. The remaining exposure is a notification
+link that a human can still follow into an official installer. After any such
+update, re-deploy with the steps above: `install-asar-swap.ps1` keeps the
+replaced archive in `%LOCALAPPDATA%\AgentStackRestart\backup\`, and the
+installed hash recorded here is the check that the local build is back.

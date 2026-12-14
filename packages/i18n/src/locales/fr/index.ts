@@ -319,6 +319,8 @@ export const fr = {
     "expandSidebar": "Développer la barre latérale",
     "pinnedSessionsHeight": "Hauteur des sessions épinglées : {{height}} pixels",
     "resizePinnedSessions": "Redimensionner la hauteur des sessions épinglées",
+    "recentSessionsHeight": "Hauteur des sessions récentes : {{height}} pixels",
+    "resizeRecentSessions": "Redimensionner la hauteur des sessions récentes",
     "resizeSidebar": "Redimensionner la barre latérale",
     "sidebarWidth": "Largeur de la barre latérale : {{width}} pixels",
     "resizeChatWidth": "Redimensionner la conversation",
@@ -1183,6 +1185,8 @@ export const fr = {
     "openStartupGuide": "Ouvrir le guide",
     scheduledTasks: "Tâches planifiées",
     scheduledTasksDesc: "Désactiver masque les tâches planifiées et empêche de nouvelles exécutions. Les tâches existantes et leur historique sont conservés.",
+    browserAutoOpenInSidebar: "Ouvrir le navigateur automatiquement dans le panneau latéral",
+    browserAutoOpenInSidebarDesc: "Si cette option est désactivée, une page prévisualisée par l'agent reste un onglet en arrière-plan au lieu d'ouvrir le panneau latéral.",
     storage: {
       unavailableHint: "Le dossier de stockage est actuellement indisponible. Reconnectez le disque avant de démarrer ; l’application ne créera pas de données vides et ne changera pas de dossier.",
       browserSource: "Source des données du navigateur",

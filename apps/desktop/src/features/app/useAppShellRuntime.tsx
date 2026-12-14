@@ -758,6 +758,11 @@ export function useAppShellRuntime() {
     const offBrowserState = api.onBrowserState((event) => useAppStore.getState().updateBrowserWorkPanelTab(event));
     const offBrowserPreview = api.onBrowserPreview((event) => {
       const state = useAppStore.getState();
+      // Agent page previews stay quiet unless the user opted in. With the
+      // switch off a reveal is dropped entirely, and an open records its tab
+      // without pulling the pane open or taking the active tab away.
+      const autoReveal = state.settings?.browserAutoOpenInSidebar === true;
+      if (!autoReveal && event.revealOnly) return;
       if (event.revealOnly) {
         const context = state.activeSessionId === event.sessionId
           ? { tabs: state.workPanelTabs, activeTabId: state.activeWorkPanelTabId }
@@ -765,13 +770,18 @@ export function useAppShellRuntime() {
         state.openWorkPanelTabForSession(
           event.sessionId,
           browserPluginTabForReveal(context?.tabs ?? [], context?.activeTabId ?? null, event.tabId),
+          { autoReveal },
         );
         return;
       }
-      state.openWorkPanelTabForSession(event.sessionId, {
-        ...browserPluginTab(event.path ?? event.url),
-        ...(event.tabId ? { id: event.tabId } : {}),
-      });
+      state.openWorkPanelTabForSession(
+        event.sessionId,
+        {
+          ...browserPluginTab(event.path ?? event.url),
+          ...(event.tabId ? { id: event.tabId } : {}),
+        },
+        { autoReveal },
+      );
     });
     const offBrowserOpenFile = api.onBrowserOpenFile(({ path }) => {
       const state = useAppStore.getState();

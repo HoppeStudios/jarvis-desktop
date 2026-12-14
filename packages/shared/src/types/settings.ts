@@ -227,6 +227,12 @@ export type AppSettings = {
   /** Open the context card on entry to a local conversation. Missing means on. */
   sessionContextDefaultOpen?: boolean;
   /**
+   * Open the work-panel browser tab by itself when the agent previews a page.
+   * Absent means off: a preview stays a background tab until the user opens
+   * the sidebar, so an agent screenshot never steals the pane.
+   */
+  browserAutoOpenInSidebar?: boolean;
+  /**
    * @deprecated Replaced by `transcriptDisplayMode`. Retained for persisted
    * settings and older clients; current rendering no longer reads it.
    */

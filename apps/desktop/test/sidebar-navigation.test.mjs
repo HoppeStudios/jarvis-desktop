@@ -163,7 +163,9 @@ test("sidebar shows a bounded Recent session list before retained projects", () 
     globalStyles,
     // `[^}]*`, not `[\s\S]*?`: the assertion must read this block, not a
     // `max-height` in some later partial of the concatenated stylesheet.
-    /\.sidebar-session-group-body\.standalone\s*\{[^}]*max-height:\s*291px;[^}]*overflow-x:\s*hidden;[^}]*overflow-y:\s*auto;/,
+    // The list height is user-resizable now, so the block caps the stored
+    // preference with a viewport share instead of a frozen 291px.
+    /\.sidebar-session-group-body\.standalone\s*\{[^}]*max-height:\s*min\(var\(--sidebar-recent-height,\s*291px\),\s*50vh\);[^}]*overflow-x:\s*hidden;[^}]*overflow-y:\s*auto;/,
   );
   assert.doesNotMatch(sidebarSource, /data-sidebar-project-group="temporary"/);
 });

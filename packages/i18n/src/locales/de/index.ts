@@ -319,6 +319,8 @@ export const de = {
     "expandSidebar": "Seitenleiste erweitern",
     "pinnedSessionsHeight": "Höhe der angehefteten Sitzungen: {{height}} Pixel",
     "resizePinnedSessions": "Höhe der angehefteten Sitzungen ändern",
+    "recentSessionsHeight": "Höhe der letzten Sitzungen: {{height}} Pixel",
+    "resizeRecentSessions": "Höhe der letzten Sitzungen ändern",
     "resizeSidebar": "Größe der Seitenleiste ändern",
     "sidebarWidth": "Breite der Seitenleiste: {{width}} Pixel",
     "resizeChatWidth": "Gesprächsbreite ändern",
@@ -1183,6 +1185,8 @@ export const de = {
     "openStartupGuide": "Einführung öffnen",
     scheduledTasks: "Geplante Aufgaben",
     scheduledTasksDesc: "Wenn deaktiviert, werden geplante Aufgaben ausgeblendet und keine neuen Ausführungen gestartet. Vorhandene Aufgaben und der Verlauf bleiben erhalten.",
+    browserAutoOpenInSidebar: "Browser automatisch in der Seitenleiste öffnen",
+    browserAutoOpenInSidebarDesc: "Wenn aus, bleibt eine von Agenten vorher angesehene Seite ein Tab im Hintergrund, anstatt die Seitenleiste selbst zu öffnen.",
     storage: {
       unavailableHint: "Das Speicherverzeichnis ist derzeit nicht verfügbar. Verbinden Sie das Laufwerk vor dem Start erneut. Die App erstellt keine leeren Daten und wechselt nicht in ein anderes Verzeichnis.",
       browserSource: "Quelle der Browserdaten",

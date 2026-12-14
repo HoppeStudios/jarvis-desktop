@@ -316,6 +316,34 @@ export function saveSidebarPinnedHeight(value: number): void {
   write(SIDEBAR_PINNED_HEIGHT_KEY, clampSidebarPinnedHeight(value));
 }
 
+/**
+ * The Recent list is resized by the same kind of separator as the pinned one,
+ * with its own preference so the two lists never share a height.
+ */
+export const SIDEBAR_RECENT_HEIGHT_KEY = "pi.desktop.sidebarRecentHeight";
+export const SIDEBAR_RECENT_HEIGHT_MIN = 60;
+/** Ten compact 28px rows plus nine 1px gaps and the 2px label inset. */
+export const SIDEBAR_RECENT_HEIGHT_DEFAULT = 291;
+export const SIDEBAR_RECENT_HEIGHT_MAX = 600;
+
+export function clampSidebarRecentHeight(value: number): number {
+  if (!Number.isFinite(value)) return SIDEBAR_RECENT_HEIGHT_DEFAULT;
+  return Math.round(
+    Math.min(SIDEBAR_RECENT_HEIGHT_MAX, Math.max(SIDEBAR_RECENT_HEIGHT_MIN, value)),
+  );
+}
+
+export function loadSidebarRecentHeight(): number {
+  const value = read(SIDEBAR_RECENT_HEIGHT_KEY);
+  return typeof value === "number"
+    ? clampSidebarRecentHeight(value)
+    : SIDEBAR_RECENT_HEIGHT_DEFAULT;
+}
+
+export function saveSidebarRecentHeight(value: number): void {
+  write(SIDEBAR_RECENT_HEIGHT_KEY, clampSidebarRecentHeight(value));
+}
+
 export function projectIsPinned(path: string, meta: Record<string, ProjectMeta>): boolean {
   const key = normalizeProjectPath(path);
   return !!key && meta[key]?.pinned === true;

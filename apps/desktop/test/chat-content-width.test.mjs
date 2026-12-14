@@ -13,13 +13,18 @@ const handleSource = await readFile(
 );
 const styles = await loadStyles();
 
-test("chat surface mounts dual width handles", () => {
+test("chat surface mounts a single right-hand width handle", () => {
   assert.match(surfaceSource, /<ConversationWidthHandles \/>/);
   assert.match(handleSource, /data-testid=\{`chat-width-handle-\$\{side\}`\}/);
   assert.match(handleSource, /chatContentWidthFromDrag/);
   assert.match(handleSource, /DEFAULT_CHAT_CONTENT_MAX_WIDTH/);
   assert.match(handleSource, /onDoubleClick=\{onDoubleClick\}/);
   assert.match(handleSource, /nav\.resizeChatWidth/);
+  // One grip on the right edge only; the mirrored left grip was removed.
+  assert.match(handleSource, /\(\["right"\] as const\)/);
+  assert.doesNotMatch(handleSource, /\["left", "right"\]/);
+  assert.match(styles, /\.chat-width-handle-right\s*\{/);
+  assert.doesNotMatch(styles, /\.chat-width-handle-left/);
 });
 
 test("chat width handles are invisible at rest and show a quiet capsule on hover", () => {

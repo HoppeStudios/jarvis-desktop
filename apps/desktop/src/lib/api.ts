@@ -479,6 +479,10 @@ export function normalizeSettings(settings: AppSettings): AppSettings {
     autoCollapseSettledGroups: settings.autoCollapseSettledGroups !== false,
     autoCollapseThinking: settings.autoCollapseThinking !== false,
     sessionContextDefaultOpen: settings.sessionContextDefaultOpen !== false,
+    // Off unless explicitly turned on: an agent page preview must not pull the
+    // sidebar open on its own.
+    browserAutoOpenInSidebar:
+      (settings as { browserAutoOpenInSidebar?: unknown }).browserAutoOpenInSidebar === true,
     // Sidebar Recent-sessions preferences, shared with the main process. An
     // unusable persisted value reads as the shipped default (#2714, #2811).
     ...normalizeRecentSessionsPreferences(settings),
@@ -573,6 +577,14 @@ export function validateSettingsWrite(settings: AppSettings): AppSettings {
   const radialMenuProblem = radialMenuWriteError(settings.radialMenu);
   if (radialMenuProblem) {
     throw Object.assign(new Error(radialMenuProblem), {
+      errorCode: "INVALID_PARAMS",
+    });
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(settings, "browserAutoOpenInSidebar") &&
+    typeof settings.browserAutoOpenInSidebar !== "boolean"
+  ) {
+    throw Object.assign(new Error("browserAutoOpenInSidebar is invalid"), {
       errorCode: "INVALID_PARAMS",
     });
   }

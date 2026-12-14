@@ -319,6 +319,8 @@ export const es = {
     "expandSidebar": "Expandir barra lateral",
     "pinnedSessionsHeight": "Altura de las sesiones fijadas: {{height}} píxeles",
     "resizePinnedSessions": "Cambiar altura de las sesiones fijadas",
+    "recentSessionsHeight": "Altura de las sesiones recientes: {{height}} píxeles",
+    "resizeRecentSessions": "Cambiar altura de las sesiones recientes",
     "resizeSidebar": "Cambiar tamaño de barra lateral",
     "sidebarWidth": "Ancho de barra lateral: {{width}} píxeles",
     "resizeChatWidth": "Cambiar ancho de la conversación",
@@ -1182,6 +1184,8 @@ export const es = {
     "openStartupGuide": "Abrir guía",
     scheduledTasks: "Tareas programadas",
     scheduledTasksDesc: "Al desactivar, se ocultan las tareas programadas y se detienen las nuevas ejecuciones. Se conservan las tareas existentes y el historial.",
+    browserAutoOpenInSidebar: "Abrir el navegador automáticamente en la barra lateral",
+    browserAutoOpenInSidebarDesc: "Si está desactivado, una página que el agente previsualiza queda como pestaña en segundo plano en lugar de abrir la barra lateral.",
     storage: {
       unavailableHint: "El directorio de almacenamiento no está disponible. Vuelve a conectar la unidad antes de iniciar; la aplicación no creará datos vacíos ni cambiará a otro directorio.",
       browserSource: "Origen de los datos del navegador",

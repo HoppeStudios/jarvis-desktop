@@ -365,9 +365,10 @@
 }
 
 .sidebar-session-group-body.standalone {
-  /* Ten compact 28px rows plus the nine 1px gaps between them, and the 2px
-     label inset, before the Recent list starts scrolling internally. */
-  max-height: 291px;
+  /* Default: ten compact 28px rows plus the nine 1px gaps between them and the
+     2px label inset. The separator below the list resizes it; the viewport
+     share keeps a tall list from crowding the sidebar. */
+  max-height: min(var(--sidebar-recent-height, 291px), 50vh);
   overflow-x: hidden;
   overflow-y: auto;
   /* 2px below the section label, matching every label-to-content pair. */
@@ -385,51 +386,65 @@
   grid-template-rows: auto minmax(30px, 1fr);
 }
 
-/* The pinned section owns a third row: the vertical separator that resizes
-   the list height (hover-hold resize). */
-.sidebar-pinned-sessions {
+/* A resizable section owns a third row: the separator that resizes the list
+   height (hover-hold resize). */
+.sidebar-pinned-sessions,
+.sidebar-standalone-sessions.has-resize-handle {
   grid-template-rows: auto minmax(30px, 1fr) auto;
 }
 
-.sidebar-pinned-resize-handle {
+/*
+ * The separator is a full-width bar, not a small centered pill: the whole
+ * strip is the pointer target and the whole strip lights up on hover, so the
+ * resize is discoverable and easy to hit anywhere along the section edge.
+ */
+.sidebar-section-resize-handle {
   position: relative;
-  height: 7px;
+  /* Pointer target well above the 2px line drawn inside it. */
+  height: 14px;
   cursor: row-resize;
   touch-action: none;
   user-select: none;
+  transition: background var(--motion-duration-fast) var(--motion-ease-out);
 }
 
-.sidebar-pinned-resize-handle::after {
+.sidebar-section-resize-handle::after {
   position: absolute;
   top: 50%;
-  left: 50%;
-  width: 32px;
+  right: 8px;
+  left: 8px;
   height: 2px;
   content: "";
   border-radius: var(--radius-full);
   background: color-mix(in oklab, var(--ds-text-primary) 20%, transparent);
-  opacity: 0;
-  transform: translate(-50%, -50%);
+  /* Faint at rest so the edge reads as resizable, solid on hover or focus. */
+  opacity: 0.45;
+  transform: translateY(-50%);
   transition: opacity var(--motion-duration-fast) var(--motion-ease-out);
 }
 
-.sidebar-pinned-resize-handle:hover::after,
-.sidebar-pinned-resize-handle:focus-visible::after,
-.sidebar-pinned-resize-handle.is-resizing::after {
+.sidebar-section-resize-handle:hover,
+.sidebar-section-resize-handle:focus-visible {
+  background: color-mix(in oklab, var(--ds-accent) 10%, transparent);
+}
+
+.sidebar-section-resize-handle:hover::after,
+.sidebar-section-resize-handle:focus-visible::after,
+.sidebar-section-resize-handle.is-resizing::after {
   opacity: 1;
 }
 
-.sidebar-pinned-resize-handle:focus-visible {
+.sidebar-section-resize-handle:focus-visible {
   outline: none;
 }
 
-.sidebar-pinned-resize-handle:focus-visible::after,
-.sidebar-pinned-resize-handle.is-resizing::after {
+.sidebar-section-resize-handle:focus-visible::after,
+.sidebar-section-resize-handle.is-resizing::after {
   background: var(--ds-accent);
 }
 
-:root[data-pinned-resizing="true"],
-:root[data-pinned-resizing="true"] * {
+:root[data-sidebar-section-resizing="true"],
+:root[data-sidebar-section-resizing="true"] * {
   cursor: row-resize !important;
 }
 /* Projects hidden in Settings: the session list takes the freed height. */
