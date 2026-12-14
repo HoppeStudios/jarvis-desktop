@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
   type AnimationEventHandler as ReactAnimationEventHandler,
+  type CSSProperties as ReactCSSProperties,
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -78,7 +79,19 @@ import type {
   SessionSort,
 } from "../lib/sidebar-preferences";
 import {
+  clampSidebarPinnedHeight,
+  clampSidebarRecentHeight,
   clampSidebarWidth,
+  loadSidebarPinnedHeight,
+  loadSidebarRecentHeight,
+  saveSidebarPinnedHeight,
+  saveSidebarRecentHeight,
+  SIDEBAR_PINNED_HEIGHT_DEFAULT,
+  SIDEBAR_PINNED_HEIGHT_MAX,
+  SIDEBAR_PINNED_HEIGHT_MIN,
+  SIDEBAR_RECENT_HEIGHT_DEFAULT,
+  SIDEBAR_RECENT_HEIGHT_MAX,
+  SIDEBAR_RECENT_HEIGHT_MIN,
   SIDEBAR_WIDTH_MAX,
   SIDEBAR_WIDTH_MIN,
 } from "../lib/sidebar-preferences";
@@ -87,6 +100,7 @@ import {
   sidebarPointerResize,
   sidebarResetWidth,
 } from "../lib/sidebar-resize";
+import { useSidebarSectionHeight } from "./useSidebarSectionHeight";
 import { BrandLogo } from "./BrandLogo";
 import { SidebarFooter, SidebarPrimaryNav } from "./SidebarNavigation";
 import {
@@ -156,6 +170,7 @@ type SidebarResizeState = {
   frame: number;
   handle: HTMLDivElement;
 };
+
 
 type ProjectReorderPointerState = {
   pointerId: number;
@@ -340,6 +355,24 @@ export function Sidebar({
   const [dropProjectKey, setDropProjectKey] = useState<string | null>(null);
   const [projectsDropActive, setProjectsDropActive] = useState(false);
   const [sidebarResizing, setSidebarResizing] = useState(false);
+  // Both sidebar lists are resizable through their own separator; the two
+  // heights are independent preferences.
+  const pinnedHeight = useSidebarSectionHeight({
+    clamp: clampSidebarPinnedHeight,
+    load: loadSidebarPinnedHeight,
+    save: saveSidebarPinnedHeight,
+    defaultValue: SIDEBAR_PINNED_HEIGHT_DEFAULT,
+    min: SIDEBAR_PINNED_HEIGHT_MIN,
+    max: SIDEBAR_PINNED_HEIGHT_MAX,
+  });
+  const recentHeight = useSidebarSectionHeight({
+    clamp: clampSidebarRecentHeight,
+    load: loadSidebarRecentHeight,
+    save: saveSidebarRecentHeight,
+    defaultValue: SIDEBAR_RECENT_HEIGHT_DEFAULT,
+    min: SIDEBAR_RECENT_HEIGHT_MIN,
+    max: SIDEBAR_RECENT_HEIGHT_MAX,
+  });
   const [draggingProjectKey, setDraggingProjectKey] = useState<string | null>(null);
   const [dropIndicator, setDropIndicator] = useState<{ key: string; insertAfter: boolean } | null>(null);
   const [windowFocused, setWindowFocused] = useState(true);
@@ -469,6 +502,48 @@ export function Sidebar({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [finishSidebarResize, sidebarResizing]);
+
+  /**
+   * The separator markup shared by both resizable lists. The whole bar is the
+   * target: pointer, keyboard and double-click all act on the full width.
+   */
+  function renderSectionResizeHandle({
+    section,
+    resize,
+    label,
+    valueText,
+    min,
+    max,
+  }: {
+    section: "pinned" | "recent";
+    resize: ReturnType<typeof useSidebarSectionHeight>;
+    label: string;
+    valueText: string;
+    min: number;
+    max: number;
+  }) {
+    return (
+      <div
+        className={`sidebar-section-resize-handle no-drag${resize.resizing ? " is-resizing" : ""}`}
+        data-sidebar-section-resize={section}
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label={label}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={resize.height}
+        aria-valuetext={valueText}
+        tabIndex={0}
+        onPointerDown={resize.start}
+        onPointerMove={resize.move}
+        onPointerUp={resize.end}
+        onPointerCancel={resize.cancel}
+        onLostPointerCapture={resize.cancel}
+        onKeyDown={resize.onKeyDown}
+        onDoubleClick={resize.reset}
+      />
+    );
+  }
 
   useEffect(() => {
     return () => {
@@ -709,9 +784,12 @@ export function Sidebar({
       );
       if (byCreated !== 0) return byCreated;
     } else {
+      // Order at conversation boundaries (#2406): tool and metadata writes
+      // must not reshuffle rows, matching the Recent list in
+      // sidebar-recent-sessions.ts.
       const byRecent = compareOptionalDate(
-        optionalTimestamp(a.updatedAt),
-        optionalTimestamp(b.updatedAt),
+        optionalTimestamp(a.conversationAt ?? a.updatedAt),
+        optionalTimestamp(b.conversationAt ?? b.updatedAt),
         true,
       );
       if (byRecent !== 0) return byRecent;
@@ -2599,6 +2677,7 @@ export function Sidebar({
             className="sidebar-pinned-sessions"
             aria-labelledby="sidebar-pinned-label"
             data-sidebar-session-section="pinned"
+            style={{ "--sidebar-pinned-height": `${pinnedHeight.height}px` } as ReactCSSProperties}
           >
             <div className="sidebar-list-toolbar sidebar-list-toolbar-secondary">
               <span id="sidebar-pinned-label" className="sidebar-list-label">
@@ -2608,12 +2687,34 @@ export function Sidebar({
             <div className="sidebar-session-group-body pinned" onScroll={() => closeMenus(false)}>
               {renderSessionRows(pinnedSessions, { global: true })}
             </div>
+            {renderSectionResizeHandle({
+              section: "pinned",
+              resize: pinnedHeight,
+              label: t("nav.resizePinnedSessions"),
+              valueText: t("nav.pinnedSessionsHeight", { height: pinnedHeight.height }),
+              min: SIDEBAR_PINNED_HEIGHT_MIN,
+              max: SIDEBAR_PINNED_HEIGHT_MAX,
+            })}
           </section>
         ) : null}
 
+        {/* The Recent separator only appears when a section follows it below: a
+            filling section has nothing to resize against, and a folded list has
+            no body for it to describe. */}
         {showSessionsSection ? (
           <SidebarRecentSessionsSection
             fill={!showProjectsSection}
+            sectionStyle={{ "--sidebar-recent-height": `${recentHeight.height}px` } as ReactCSSProperties}
+            resizeHandle={showProjectsSection && !recentSessionsCollapsed
+              ? renderSectionResizeHandle({
+                section: "recent",
+                resize: recentHeight,
+                label: t("nav.resizeRecentSessions"),
+                valueText: t("nav.recentSessionsHeight", { height: recentHeight.height }),
+                min: SIDEBAR_RECENT_HEIGHT_MIN,
+                max: SIDEBAR_RECENT_HEIGHT_MAX,
+              })
+              : null}
             label={t("nav.recentSessions")}
             emptyLabel={t("nav.noRecentSessions")}
             collapsed={recentSessionsCollapsed}

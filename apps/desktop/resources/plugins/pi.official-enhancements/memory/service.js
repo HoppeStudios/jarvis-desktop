@@ -258,9 +258,13 @@ function createMemoryService(api, options = {}) {
   }
 
   /** Apply one change and publish the document atomically. */
-  async function commit(data, args, bound, source, remove, signal) {
+  // `ctx` is the host tool context, never its abort signal: `guard` re-reads the
+  // session from it, and a bare signal carries no sessionId, which used to fail
+  // every agent write with NO_SESSION while recall — the one path that passed the
+  // real context — kept working.
+  async function commit(data, args, bound, source, remove, ctx) {
     const memory = change(data, args, bound, source, remove);
-    await store.write(data, () => guard(bound, signal));
+    await store.write(data, () => guard(bound, ctx));
     return memory;
   }
 
@@ -320,13 +324,14 @@ function createMemoryService(api, options = {}) {
    * answering "still too big" cannot loop and cannot spend a completion per
    * attempt.
    */
-  async function writeOperation(args, bound, source, remove, signal) {
+  async function writeOperation(args, bound, source, remove, ctx) {
+    const signal = ctx?.signal;
     const owner = scopeOwner(args.scope, bound);
 
     const planned = await serial(async () => {
       const data = await store.read();
       if (remove) {
-        const memory = await commit(data, args, bound, source, true, signal);
+        const memory = await commit(data, args, bound, source, true, ctx);
         return { done: { memory, compressed: false, view: snapshot(data, bound) } };
       }
       // Length is checked before capacity, so an entry the level could never
@@ -338,7 +343,7 @@ function createMemoryService(api, options = {}) {
         limits: data.settings.limits,
       });
       if (!scale.exceeds) {
-        const memory = await commit(data, args, bound, source, false, signal);
+        const memory = await commit(data, args, bound, source, false, ctx);
         return { done: { memory, compressed: false, view: snapshot(data, bound) } };
       }
       // The projection is a rule about the level, not about this write: an
@@ -386,7 +391,7 @@ function createMemoryService(api, options = {}) {
       }
       await guard(bound, signal);
       applyCompaction(data, planned, accepted, args.id);
-      const memory = await commit(data, args, bound, source, false, signal);
+      const memory = await commit(data, args, bound, source, false, ctx);
       return { memory, compressed: true, view: snapshot(data, bound) };
     }, signal);
   }
@@ -494,7 +499,7 @@ function createMemoryService(api, options = {}) {
       // is in force as soon as it is stored, and the panel lists it for editing
       // or removal. Nothing is left waiting for a confirmation.
       return withLevel(args.scope, async () => {
-        const written = await writeOperation(args, bound, "ai", args.action === "delete", ctx?.signal);
+        const written = await writeOperation(args, bound, "ai", args.action === "delete", ctx);
         return { ok: true, memory: written.memory, ...(written.compressed ? { compressed: true } : {}) };
       });
     },

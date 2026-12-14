@@ -200,6 +200,9 @@ export function createProviderCatalogRuntime({
       autoCollapseThinking:
         (value as T & { autoCollapseThinking?: unknown }).autoCollapseThinking !== false,
       sessionContextDefaultOpen: (value as T & { sessionContextDefaultOpen?: unknown }).sessionContextDefaultOpen !== false,
+      // Off unless explicitly turned on, so an agent page preview never pulls
+      // the work panel open on its own.
+      browserAutoOpenInSidebar: (value as T & { browserAutoOpenInSidebar?: unknown }).browserAutoOpenInSidebar === true,
       // Sidebar Recent-sessions preferences (#2714, #2706 / #2811). The same
       // shared rule the renderer reads with, so an unusable value falls back to
       // the shipped default instead of failing the whole settings read.
@@ -243,6 +246,7 @@ export function createProviderCatalogRuntime({
       autoCollapseSettledGroups?: unknown;
       autoCollapseThinking?: unknown;
       sessionContextDefaultOpen?: unknown;
+      browserAutoOpenInSidebar?: unknown;
       codeFontFamily?: unknown;
     };
     if (
@@ -333,6 +337,9 @@ export function createProviderCatalogRuntime({
     }
     if (Object.prototype.hasOwnProperty.call(value, "sessionContextDefaultOpen") && typeof value.sessionContextDefaultOpen !== "boolean") {
       throw Object.assign(new Error("sessionContextDefaultOpen is invalid"), { errorCode: ErrorCodes.INVALID_PARAMS });
+    }
+    if (Object.prototype.hasOwnProperty.call(value, "browserAutoOpenInSidebar") && typeof value.browserAutoOpenInSidebar !== "boolean") {
+      throw Object.assign(new Error("browserAutoOpenInSidebar is invalid"), { errorCode: ErrorCodes.INVALID_PARAMS });
     }
     if (
       Object.prototype.hasOwnProperty.call(value, "macosWindowTranslucency") &&

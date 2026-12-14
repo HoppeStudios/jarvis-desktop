@@ -631,7 +631,7 @@ pub enum Direction {
 /// shell because they are re-fetchable on demand. 48KB was too tight: a 500-line
 /// window of ordinary source or a spec table row already overflowed, so almost
 /// every Read reported `truncated` and the agent re-searched what it had.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OutputBudget {
     pub max_bytes: usize,
     pub max_lines: usize,
@@ -662,6 +662,19 @@ pub const BUDGET_SHELL_ERR: OutputBudget = OutputBudget {
     max_lines: 4000,
     direction: Direction::Tail,
 };
+/// Combined ceiling on ONE Bash result, applied after the per-stream budgets.
+///
+/// stdout and stderr used to be budgeted independently, so a chatty command
+/// that also failed put ~192KB in a single tool result — a quarter of a local
+/// model's whole window, spent on one call. The cap is shared and stderr's
+/// tail is protected first, because the last lines are the only part that
+/// explains the failure; stdout's head takes the remainder.
+pub const SHELL_RESULT_MAX_BYTES: usize = 128 * 1024;
+
+/// Share of `SHELL_RESULT_MAX_BYTES` reserved for stderr's tail. 32KB of a
+/// failing command's last lines is already more diagnosis than any runner
+/// produces, and reserving it keeps a verbose stdout from starving it.
+const SHELL_ERR_SHARE_BYTES: usize = 32 * 1024;
 
 /// Upper bound on a spilled full-output copy. Bounded for two reasons: the
 /// buffer is held in host memory before it lands on disk, and a runaway
@@ -799,6 +812,34 @@ fn truncate_with_spill(
     }
     let spilled = spill_output(scratch, label, text);
     (truncate_to(text, budget, spilled.as_deref()), true)
+}
+
+/// Per-stream budgets for one Bash result, tightened together so their
+/// retained bytes cannot exceed `SHELL_RESULT_MAX_BYTES`.
+///
+/// Derived from what each stream actually produced, and applied in the same
+/// pass that spills: a second cut afterwards would discard the first marker
+/// and with it the spill-file pointer the model needs to recover. A stream
+/// that fits keeps its own budget untouched, so single-stream commands are
+/// unaffected.
+fn shell_result_budgets(stdout_len: usize, stderr_len: usize) -> (OutputBudget, OutputBudget) {
+    if stdout_len + stderr_len <= SHELL_RESULT_MAX_BYTES {
+        return (BUDGET_SHELL, BUDGET_SHELL_ERR);
+    }
+    let err_bytes = stderr_len.min(SHELL_ERR_SHARE_BYTES);
+    let out_bytes = SHELL_RESULT_MAX_BYTES.saturating_sub(err_bytes).min(BUDGET_SHELL.max_bytes);
+    (
+        OutputBudget {
+            max_bytes: out_bytes,
+            max_lines: BUDGET_SHELL.max_lines,
+            direction: Direction::Head,
+        },
+        OutputBudget {
+            max_bytes: err_bytes,
+            max_lines: BUDGET_SHELL_ERR.max_lines,
+            direction: Direction::Tail,
+        },
+    )
 }
 
 fn truncate_to(text: &str, budget: OutputBudget, spilled: Option<&Path>) -> String {
@@ -3526,10 +3567,12 @@ fn finish_foreground_bash(
             // file to Grep instead of just apologizing. The runner-error probe
             // runs first: the marker must be found before the tail budget can
             // cut it away.
+            let (out_budget, err_budget) =
+                shell_result_budgets(stdout.len(), stderr.len());
             let (stdout, budget_trunc_out) =
-                truncate_with_spill(&stdout, BUDGET_SHELL, scratch, "bash-stdout");
+                truncate_with_spill(&stdout, out_budget, scratch, "bash-stdout");
             let (stderr, budget_trunc_err) =
-                truncate_with_spill(&stderr, BUDGET_SHELL_ERR, scratch, "bash-stderr");
+                truncate_with_spill(&stderr, err_budget, scratch, "bash-stderr");
             let trunc_out = stream_trunc_out || budget_trunc_out;
             let trunc_err = stream_trunc_err || budget_trunc_err;
             Ok(json!({
@@ -3714,11 +3757,13 @@ pub fn builtin_tool_defs() -> Value {
             "name": "Bash",
             "description": format!(
                 "Run a non-interactive shell command in the workspace. stdout keeps its first {}KB, stderr its \
-                 last {}KB, and anything over budget is spilled to a file named in the truncation marker. \
+                 last {}KB — at most {}KB together, so a verbose command cannot crowd out the rest of the \
+                 conversation — and anything over budget is spilled to a file named in the truncation marker. \
                  Use Read/Glob/Grep for reading and searching instead of shell equivalents; when a shell search \
                  is genuinely needed prefer `rg` and exclude build output.",
                 BUDGET_SHELL.max_bytes / 1024,
-                BUDGET_SHELL_ERR.max_bytes / 1024
+                BUDGET_SHELL_ERR.max_bytes / 1024,
+                SHELL_RESULT_MAX_BYTES / 1024
             ),
             "risk": "high",
             "parameters": {
@@ -4038,6 +4083,41 @@ mod tests {
         assert_eq!(result.error_code, None);
         assert_eq!(result.content["exitCode"].as_i64(), Some(0));
         assert_eq!(result.content["stdout"].as_str(), Some("foreground-ok\n"));
+    }
+
+    #[test]
+    fn one_bash_result_cannot_exceed_the_combined_shell_budget() {
+        // A verbose command that also failed used to put ~192KB in one result:
+        // each stream had its own 96KB budget and nothing bounded the pair.
+        let (out, err) = shell_result_budgets(200 * 1024, 200 * 1024);
+        assert!(
+            out.max_bytes + err.max_bytes <= SHELL_RESULT_MAX_BYTES,
+            "combined budgets stay under the ceiling: {} + {}",
+            out.max_bytes,
+            err.max_bytes
+        );
+        assert_eq!(
+            err.max_bytes, SHELL_ERR_SHARE_BYTES,
+            "the actionable tail is reserved before stdout takes the remainder"
+        );
+        assert_eq!(out.direction, Direction::Head);
+        assert_eq!(err.direction, Direction::Tail);
+    }
+
+    #[test]
+    fn a_single_verbose_stream_keeps_its_own_budget() {
+        // stdout alone still gets all 96KB; only the pair is capped together.
+        let (out, err) = shell_result_budgets(200 * 1024, 0);
+        assert_eq!(out.max_bytes, BUDGET_SHELL.max_bytes);
+        assert_eq!(err.max_bytes, 0);
+        let (out, err) = shell_result_budgets(0, 200 * 1024);
+        assert_eq!(err.max_bytes, SHELL_ERR_SHARE_BYTES);
+        assert_eq!(out.max_bytes, SHELL_RESULT_MAX_BYTES - SHELL_ERR_SHARE_BYTES);
+        // Under the ceiling nothing tightens.
+        // Under the ceiling nothing tightens.
+        let (untouched_out, untouched_err) = shell_result_budgets(BUDGET_SHELL.max_bytes, 1024);
+        assert_eq!(untouched_out, BUDGET_SHELL);
+        assert_eq!(untouched_err, BUDGET_SHELL_ERR);
     }
 
     #[tokio::test]

@@ -197,7 +197,7 @@ export type AppState = {
   toasts: ToastItem[];
   notifications: AppNotification[];
   unreadNotificationCount: number;
-  page: "chat" | "scheduled" | "plugins" | "pluginView";
+  page: "chat" | "scheduled" | "plugins" | "repositories" | "pluginView";
   /**
    * `<pluginId>/<viewId>` of the sidebar plugin view the `pluginView` route
    * shows; null on every other route.
@@ -462,7 +462,17 @@ export type AppState = {
   openNewWorkPanelTab: () => void;
   /** Open a tool from a blank launcher page, reusing an existing tool tab. */
   replaceWorkPanelTab: (sourceTabId: string, tab: WorkPanelTab) => void;
-  openWorkPanelTabForSession: (sessionId: string, tab: WorkPanelTab) => void;
+  /**
+   * Add a tab to one session's strip. `autoReveal: false` records the tab
+   * without pulling the pane open or stealing the active tab, which is how an
+   * agent page preview behaves while
+   * `settings.browserAutoOpenInSidebar` is off.
+   */
+  openWorkPanelTabForSession: (
+    sessionId: string,
+    tab: WorkPanelTab,
+    options?: { autoReveal?: boolean },
+  ) => void;
   activateWorkPanelTab: (tabId: string) => void;
   reorderWorkPanelTabs: (
     sourceTabId: string,

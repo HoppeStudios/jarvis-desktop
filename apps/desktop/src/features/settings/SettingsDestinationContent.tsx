@@ -11,6 +11,7 @@ import { AgentSubagentsPage } from "../../components/settings/AgentSubagentsPage
 import { RemoteHostsPage } from "../../components/settings/RemoteHostsPage";
 import { ConfigSyncPage } from "../../components/settings/ConfigSyncPage";
 import { VoiceSettingsSection } from "./voice/VoiceSettingsSection";
+import { RepositoriesSettingsSection } from "./RepositoriesSettingsSection";
 import { AgentInstructionsSection } from "./agent-sections";
 import { AboutSettings } from "./pages/AboutSettings";
 import { AgentBehaviorSettings } from "./pages/AgentBehaviorSettings";
@@ -30,6 +31,7 @@ const SETTINGS_BACKED_TABS: ReadonlySet<SettingsTab> = new Set<SettingsTab>([
   "system",
   "shortcuts",
   "agent",
+  "repositories",
 ]);
 
 /**
@@ -127,6 +129,10 @@ export function SettingsDestinationContent({
       {tab === "instructions" && <AgentInstructionsSection />}
 
       {tab === "projects" && <ProjectsPage />}
+
+      {tab === "repositories" && settings && (
+        <RepositoriesSettingsSection settings={settings} saveSettings={saveSettings} />
+      )}
 
       {tab === "sync" && !tabHidden && <ConfigSyncPage />}
 

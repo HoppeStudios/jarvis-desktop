@@ -204,7 +204,7 @@ export function createWorkPanelSlice({
     state.openWorkPanel();
   },
 
-  openWorkPanelTabForSession: (sessionId, tab) => {
+  openWorkPanelTabForSession: (sessionId, tab, options) => {
     if (!sessionId) return;
     const current = get();
     const session = current.sessions.find((item) => item.id === sessionId);
@@ -241,10 +241,16 @@ export function createWorkPanelSlice({
       );
       if (next.tabs === context.tabs && next.activeTabId === context.activeTabId) return {};
       const fileRequest = nextFileRequest(tab) ?? context.fileRequest;
+      // `autoReveal: false` keeps the tab but not the focus: the pane stays
+      // closed and the visible session keeps the tab the user chose.
+      const autoReveal = options?.autoReveal !== false;
+      const activeTabId = autoReveal
+        ? next.activeTabId
+        : (context.activeTabId ?? next.activeTabId);
       const nextContext: WorkPanelContext = {
-        open: true,
+        open: autoReveal ? true : context.open,
         tabs: next.tabs,
-        activeTabId: next.activeTabId,
+        activeTabId,
         fileRequest,
       };
       return {
@@ -255,10 +261,10 @@ export function createWorkPanelSlice({
         },
         ...(affectsVisibleSession
           ? {
-              workPanelOpen: true,
+              workPanelOpen: autoReveal ? true : state.workPanelOpen,
               workPanelTabs: next.tabs,
-              activeWorkPanelTabId: next.activeTabId,
-              workPanelFileRequest: fileRequest,
+              activeWorkPanelTabId: activeTabId,
+              ...(autoReveal ? { workPanelFileRequest: fileRequest } : {}),
             }
           : {}),
       };

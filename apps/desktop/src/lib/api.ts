@@ -152,6 +152,8 @@ import type {
   RemoteHostSummary,
   RemoteInteractionUpdate,
   UpdateState,
+  RepositoryUpdatesState,
+  RepositoryTokenCheck,
   WindowControlAction,
   CloseBehavior,
   LifecycleDialogChoice,
@@ -191,6 +193,7 @@ import {
   validateNetworkProxy,
   validateSpeechSettings,
   JEV_API_KEY_SECRET_REF,
+  GITHUB_TOKEN_SECRET_REF,
 } from "@pi-desktop/shared";
 
 export type ImportSource = "claude-code" | "opencode" | "codex" | "pi";
@@ -419,9 +422,10 @@ export type CreateSessionInput = Partial<SessionSummary> & {
 };
 
 function normalizeSession(session: SessionSummary): SessionSummary {
+  const safe = safeSessionSummary(session);
   return {
-    ...safeSessionSummary(session),
-    source: isRemoteSession(session) ? "remote" : session.source ?? "desktop",
+    ...safe,
+    source: safe.source ?? "desktop",
     mode: normalizeMode((session as { mode?: unknown }).mode),
   };
 }
@@ -475,6 +479,10 @@ export function normalizeSettings(settings: AppSettings): AppSettings {
     autoCollapseSettledGroups: settings.autoCollapseSettledGroups !== false,
     autoCollapseThinking: settings.autoCollapseThinking !== false,
     sessionContextDefaultOpen: settings.sessionContextDefaultOpen !== false,
+    // Off unless explicitly turned on: an agent page preview must not pull the
+    // sidebar open on its own.
+    browserAutoOpenInSidebar:
+      (settings as { browserAutoOpenInSidebar?: unknown }).browserAutoOpenInSidebar === true,
     // Sidebar Recent-sessions preferences, shared with the main process. An
     // unusable persisted value reads as the shipped default (#2714, #2811).
     ...normalizeRecentSessionsPreferences(settings),
@@ -572,6 +580,14 @@ export function validateSettingsWrite(settings: AppSettings): AppSettings {
       errorCode: "INVALID_PARAMS",
     });
   }
+  if (
+    Object.prototype.hasOwnProperty.call(settings, "browserAutoOpenInSidebar") &&
+    typeof settings.browserAutoOpenInSidebar !== "boolean"
+  ) {
+    throw Object.assign(new Error("browserAutoOpenInSidebar is invalid"), {
+      errorCode: "INVALID_PARAMS",
+    });
+  }
   const sidebarModulesProblem = sidebarModulesWriteError(settings.sidebarModules);
   if (sidebarModulesProblem) {
     throw Object.assign(new Error(sidebarModulesProblem), {
@@ -639,6 +655,15 @@ export function validateSettingsWrite(settings: AppSettings): AppSettings {
     typeof value.replyFontFamily !== "string"
   ) {
     throw Object.assign(new Error("replyFontFamily is invalid"), {
+      errorCode: "INVALID_PARAMS",
+    });
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(value, "repositoryUpdatesRoot") &&
+    value.repositoryUpdatesRoot !== undefined &&
+    typeof value.repositoryUpdatesRoot !== "string"
+  ) {
+    throw Object.assign(new Error("repositoryUpdatesRoot is invalid"), {
       errorCode: "INVALID_PARAMS",
     });
   }
@@ -839,6 +864,13 @@ export const api = {
   updatesInstall: () => invoke(IPC.invoke.updatesInstall),
   updatesOpenReleases: () => invoke(IPC.invoke.updatesOpenReleases),
   updatesDismiss: () => invoke(IPC.invoke.updatesDismiss),
+  repositoryUpdatesGetState: () =>
+    invoke<RepositoryUpdatesState>(IPC.invoke.repositoryUpdatesGetState),
+  repositoryUpdatesRefresh: () =>
+    invoke<RepositoryUpdatesState>(IPC.invoke.repositoryUpdatesRefresh),
+  /** Ask GitHub whether a candidate token works, before anything is stored. */
+  repositoryUpdatesCheckToken: (value: string) =>
+    invoke<RepositoryTokenCheck>(IPC.invoke.repositoryUpdatesCheckToken, { value }),
   openFeedback: () => invoke(IPC.invoke.appOpenFeedback),
   listNotifications: (input?: { unreadOnly?: boolean; limit?: number }) =>
     invoke<NotificationListResult>(IPC.invoke.notificationList, input ?? {}),
@@ -992,6 +1024,12 @@ export const api = {
   deleteJevApiKey: () => invoke<void>(IPC.invoke.secretsDelete, JEV_API_KEY_SECRET_REF),
   hasJevApiKey: () =>
     invoke<{ has: boolean }>(IPC.invoke.secretsHas, JEV_API_KEY_SECRET_REF).then((result) => result.has),
+  /** GitHub token for the repositories page; stored in Host secure storage only. */
+  setGithubToken: (value: string) =>
+    invoke<void>(IPC.invoke.secretsSet, { secretRef: GITHUB_TOKEN_SECRET_REF, value }),
+  deleteGithubToken: () => invoke<void>(IPC.invoke.secretsDelete, GITHUB_TOKEN_SECRET_REF),
+  hasGithubToken: () =>
+    invoke<{ has: boolean }>(IPC.invoke.secretsHas, GITHUB_TOKEN_SECRET_REF).then((result) => result.has),
   /**
    * Ask TypeSafe whether this key works, without storing anything. Jev keeps
    * a key only after this answered it; the check text is TypeSafe's own.
@@ -2257,6 +2295,12 @@ export const api = {
     if (!window.piDesktop?.on) return () => undefined;
     return window.piDesktop.on(IPC.event.updatesState, (payload) =>
       listener(payload as UpdateState),
+    );
+  },
+  onRepositoryUpdatesState: (listener: (state: RepositoryUpdatesState) => void) => {
+    if (!window.piDesktop?.on) return () => undefined;
+    return window.piDesktop.on(IPC.event.repositoryUpdatesState, (payload) =>
+      listener(payload as RepositoryUpdatesState),
     );
   },
   onPluginInstallProgress: (listener: (event: PluginInstallProgress) => void) => {

@@ -447,14 +447,14 @@
   app-region: no-drag;
 }
 
-.chat-width-handle-left {
-  left: max(0px, calc((100% - min(100%, var(--chat-content-max-width))) / 2 - 6px));
-}
-
 .chat-width-handle-right {
   right: max(0px, calc((100% - min(100%, var(--chat-content-max-width))) / 2 - 6px));
 }
 
+/*
+ * The left edge gets no grip: the band stays centered, so the single right
+ * handle still drives the shared `--chat-content-max-width`.
+ */
 .chat-width-handle::before {
   content: "";
   position: absolute;

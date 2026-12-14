@@ -570,7 +570,7 @@ test("file preview request ids stay unique across session contexts", () => {
 test("background panel updates do not replace or resize the visible session", () => {
   const openForSessionBlock =
     storeSource.match(
-      /openWorkPanelTabForSession: \(sessionId, tab\) => \{[\s\S]*?\n  \},\n  activateWorkPanelTab:/,
+      /openWorkPanelTabForSession: \(sessionId, tab, options\) => \{[\s\S]*?\n  \},\n  activateWorkPanelTab:/,
     )?.[0] ?? "";
   assert.ok(openForSessionBlock, "session-scoped tab action exists");
   assert.match(
@@ -582,7 +582,9 @@ test("background panel updates do not replace or resize the visible session", ()
   assert.match(openForSessionBlock, /openWorkPanelTabState/);
   assert.match(
     openForSessionBlock,
-    /\.\.\.\(affectsVisibleSession[\s\S]*workPanelOpen:\s*true[\s\S]*:\s*\{\}\)/,
+    // The pane opens for an explicit user action and for an opted-in agent
+    // preview; a suppressed auto-open keeps the pane exactly as it was.
+    /\.\.\.\(affectsVisibleSession[\s\S]*workPanelOpen: autoReveal \? true : state\.workPanelOpen[\s\S]*:\s*\{\}\)/,
   );
   assert.doesNotMatch(
     openForSessionBlock,

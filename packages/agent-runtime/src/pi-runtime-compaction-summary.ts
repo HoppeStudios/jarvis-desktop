@@ -28,6 +28,11 @@ Do NOT continue the conversation. Do NOT respond to any questions in the convers
 
 const NEW_SUMMARY_PROMPT = `The messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work.
 
+The summary must be far shorter than the conversation. Summarize, do not restate:
+- Completed tasks: one line each, and only when they still matter for the remaining work. Drop the details of finished subtasks, resolved blockers, rejected approaches, and superseded intermediate results.
+- Never copy tool output, logs, diffs, or file contents verbatim; keep at most the exact paths, names, and error messages the unfinished work still needs.
+- When relevance to the unfinished work is unclear, leave the item out.
+
 Use this EXACT format:
 
 ## Goal
@@ -39,7 +44,7 @@ Use this EXACT format:
 
 ## Progress
 ### Done
-- [x] [Completed tasks/changes]
+- [x] [Completed tasks/changes, one line each]
 
 ### In Progress
 - [ ] [Current work]
@@ -57,17 +62,18 @@ Use this EXACT format:
 - [Any data, examples, or references needed to continue]
 - [Or "(none)" if not applicable]
 
-Keep each section concise. Preserve exact file paths, function names, and error messages.`;
+Keep each section concise. Preserve exact file paths, function names, and error messages that unfinished work depends on.`;
 
 const UPDATE_SUMMARY_PROMPT = `The messages above are NEW conversation messages to incorporate into the existing summary provided in <previous-summary> tags.
 
 Update the existing structured summary with new information. RULES:
-- PRESERVE all existing information from the previous summary
+- PRESERVE the information the unfinished work still needs from the previous summary
 - ADD new progress, decisions, and context from the new messages
-- UPDATE the Progress section: move items from "In Progress" to "Done" when completed
+- UPDATE the Progress section: compress completed items to one line, and remove them when they no longer matter for the remaining work
 - UPDATE "Next Steps" based on what was accomplished
-- PRESERVE exact file paths, function names, and error messages
-- If something is no longer relevant, you may remove it
+- REMOVE everything no longer relevant — resolved blockers, finished subtasks, superseded results — this is required, not optional
+- The updated summary may be SHORTER than the previous one when work was completed; it must not grow by repetition
+- PRESERVE exact file paths, function names, and error messages the remaining work depends on
 
 Use this EXACT format:
 
@@ -79,7 +85,7 @@ Use this EXACT format:
 
 ## Progress
 ### Done
-- [x] [Include previously done items AND newly completed items]
+- [x] [Include previously done items AND newly completed items, one line each]
 
 ### In Progress
 - [ ] [Current work - update based on progress]
@@ -88,7 +94,7 @@ Use this EXACT format:
 - [Current blockers - remove if resolved]
 
 ## Key Decisions
-- **[Decision]**: [Brief rationale] (preserve all previous, add new)
+- **[Decision]**: [Brief rationale] (preserve the ones that still matter, add new)
 
 ## Next Steps
 1. [Update based on current state]
@@ -96,7 +102,7 @@ Use this EXACT format:
 ## Critical Context
 - [Preserve important context, add new if needed]
 
-Keep each section concise. Preserve exact file paths, function names, and error messages.`;
+Keep each section concise. Preserve exact file paths, function names, and error messages that unfinished work depends on.`;
 
 const TURN_PREFIX_PROMPT = `This is the PREFIX of a turn that was too large to keep. The SUFFIX (recent work) is retained.
 

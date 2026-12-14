@@ -97,6 +97,9 @@ export const IPC = {
     updatesOpenReleases: "pi-desktop/updates/openReleases",
     /** Persist the user's decision to stop nudging about one version (#1317). */
     updatesDismiss: "pi-desktop/updates/dismiss",
+    repositoryUpdatesGetState: "pi-desktop/repository-updates/getState",
+    repositoryUpdatesRefresh: "pi-desktop/repository-updates/refresh",
+    repositoryUpdatesCheckToken: "pi-desktop/repository-updates/checkToken",
     notificationList: "pi-desktop/notification/list",
     notificationMarkRead: "pi-desktop/notification/markRead",
     notificationMarkAllRead: "pi-desktop/notification/markAllRead",
@@ -612,6 +615,7 @@ export const IPC = {
     providersOauth: "pi-desktop/providers/oauth/event",
     mcpOauth: "pi-desktop/mcp/oauth/event",
     updatesState: "pi-desktop/updates/event/state",
+    repositoryUpdatesState: "pi-desktop/repository-updates/event/state",
     voiceStateChanged: "pi-desktop/voice/event/stateChanged",
     voiceModelProgress: "pi-desktop/voice/event/modelProgress",
     liveVoiceChanged: "pi-desktop/voice/live/event/changed",

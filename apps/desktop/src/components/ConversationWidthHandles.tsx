@@ -57,8 +57,11 @@ function setResizing(surface: HTMLElement | null, on: boolean) {
 }
 
 /**
- * Dual edge handles for the centered conversation band (D439). Both sides
- * change one preferred max-width; the live band is `min(100%, preferred)`.
+ * Single edge handle for the centered conversation band (D439). Dragging the
+ * right edge changes the one preferred max-width; the live band is
+ * `min(100%, preferred)`. A left edge was removed on purpose: two mirrored
+ * grips on the same centered band read as two features and left the user
+ * hunting for the one they meant.
  */
 export function ConversationWidthHandles() {
   const { t } = useTranslation();
@@ -231,7 +234,8 @@ export function ConversationWidthHandles() {
 
   return (
     <div ref={hostRef} className="chat-width-handles">
-      {(["left", "right"] as const).map((side) => (
+      {/* Right edge only — the left grip was removed deliberately. */}
+      {(["right"] as const).map((side) => (
         <div
           key={side}
           role="separator"

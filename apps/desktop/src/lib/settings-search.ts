@@ -24,6 +24,7 @@ export type SettingsTabId =
   | "subagents"
   | "modes"
   | "projects"
+  | "repositories"
   | "system"
   | "sync"
   | "remoteHosts"
@@ -361,6 +362,20 @@ export const SETTINGS_NAV: SettingsNavEntry[] = [
       "project.archive",
       "project.restore",
       "project.delete",
+    ],
+  },
+  {
+    id: "repositories",
+    labelKey: "settings.nav.repositories",
+    titleKey: "repositories.title",
+    group: "workspace",
+    keywordKeys: [
+      "nav.repositories",
+      "repositories.title",
+      "repositories.settings.tokenTitle",
+      "repositories.settings.tokenDesc",
+      "repositories.settings.rootTitle",
+      "repositories.settings.rootDesc",
     ],
   },
   {
