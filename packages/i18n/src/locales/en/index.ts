@@ -295,6 +295,8 @@ export const en = {
     sessionMoved: "Moved to {{name}}",
     moveToProject: "Move to project",
     sessionMovedToTemporary: "Moved out of the project",
+    sessionMoveQueued: "Project move queued for the end of this turn.",
+    sessionMoveNextTurn: "Next turn: {{name}}",
     moveRunningSessionBlocked: "Stop the running session before moving it.",
 deleteRunningSessionBlocked: "Stop the running session before deleting it.",
     moveSessionUnavailable: "This session cannot move to that project.",

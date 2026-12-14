@@ -1,8 +1,8 @@
+import { moveSessionProject } from "./session-project-move";
 import { forgetTranscriptReadingState } from "../../lib/transcript-reading-position";
 import i18n from "i18next";
 import type { ProjectWorkspace } from "@pi-desktop/shared";
 import { api } from "../../lib/api";
-import { isRemoteSession } from "../../lib/remote-session-safety";
 import {
   rememberProject,
   renameRecentProject,
@@ -553,34 +553,7 @@ export function createProjectSlice({
       persistCurrentSidebar(get);
     },
 
-    moveSessionProject: async (id, projectPath) => {
-      const state = get();
-      const session = state.sessions.find((item) => item.id === id);
-      if (!id || !session || session.source === "pi-native" || isRemoteSession(session)) return false;
-      if (state.runningSessions[id]) return false;
-      const destinationKey = projectPath === null ? null : normalizeProjectPath(projectPath);
-      if (projectPath !== null && !destinationKey) return false;
-      if ((normalizeProjectPath(session.projectPath) || null) === destinationKey) return true;
-      if (
-        destinationKey !== null &&
-        !state.openProjectPaths.some(
-          (path) => normalizeProjectPath(path) === destinationKey,
-        )
-      ) {
-        return false;
-      }
-      const result = await api.moveSessionProject(id, projectPath);
-      set((current) => ({
-        sessions: current.sessions.map((item) =>
-          item.id === id ? { ...item, ...result.session, projectPath: result.session.projectPath ?? undefined } : item,
-        ),
-      }));
-      // The active session decides the visible project: follow it so the
-      // composer, file tree, and project instructions match the new owner.
-      // Re-selecting aligns the workspace while keeping the conversation.
-      if (get().activeSessionId === id) await get().selectSession(id, { record: false });
-      return true;
-    },
+    moveSessionProject: (id, projectPath) => moveSessionProject({ get, set }, id, projectPath),
 
     deleteSession: async (id) => {
       if (!id) return;

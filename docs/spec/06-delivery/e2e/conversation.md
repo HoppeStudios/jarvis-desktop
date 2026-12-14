@@ -5290,3 +5290,36 @@ Build two actual runtimes with identical configuration and different scratch dir
 - **Acceptance criterion**: C (composer)
 - **Milestone**: M6
 - **Status**: Documented (the Electron user-path regression test `composer-placeholder-metrics-user-path.test.mjs` verifies Host-assigned `turn_...` ids, immediate TTFT, one-second TPS sampling, and lifecycle clearing; source-contract coverage remains in `composer-placeholder-context.test.mjs`)
+
+## E2E-SESSION-running-project-move: self-request at a durable turn boundary
+
+- **Preconditions**: isolated profile; registered source/target directories with
+  distinct instructions and project-scoped plugin/MCP fixtures. No live chat or
+  paid provider is used.
+- **Steps**: launch source; open a turn; request its own move through production
+  IPC and await queued response before ending the turn; queue a successor prompt.
+  Assert source project, instruction/auth bindings, and runtime are unchanged.
+  Complete, abort and error separately; repeat with a process restart leaving an
+  orphan turn. Resolve the successor through production launch setup.
+- **Expected**: target instructions, plugin/MCP scope and workspace are used on
+  the next queued turn; one retirement, no early disposal; transcript/session id,
+  provider/model and permissions remain intact. Terminal replay is inert.
+- **Variants**: pending detach; replacement and same-target idempotency; source
+  cancellation; invalid/unregistered/unavailable/deleted targets retain or reject
+  intent appropriately; stale terminal identity cannot settle a newer request;
+  isolated/native/remote refusal. Concurrent abort owns the operation lease while
+  joining event finalization: both finish promptly and FIFO rebind precedes the
+  next launch. Invalid MCP regenerate selection, including after abort changes
+  project, must not truncate history or open a successor turn.
+- **Coverage**: `node scripts/e2e-running-project-move.mjs` (real isolated Host,
+  production IPC/coordinator/terminal/launch wiring; deterministic provider,
+  plugin/MCP and sidecar resource adapters). `cargo test -p host-core --locked
+  session_project_moves` covers persistence/failure variants;
+  `apps/desktop/test/queued-turn-finalization.test.mjs`, `composer-mcp.test.mjs`,
+  `session-project-scope.test.mjs` cover races, no-destructive-regenerate and UI
+  state. Worktree RPC lifecycle tests retain isolated move refusal.
+- **UI qualification**: running crumb/drag controls enabled; next-turn label;
+  source remains selected; source choice cancels; terminal update follows only
+  the active session, preserving drafts/artifacts and other open chats.
+- **Acceptance**: C / D / E / F / Quality. **Status**: partially automated;
+  full installed UI qualification belongs to the reviewed candidate deployment.

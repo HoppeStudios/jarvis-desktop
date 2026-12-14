@@ -338,7 +338,7 @@ export type AppState = {
   archiveSession: (id: string) => void;
   restoreSession: (id: string) => void;
   renameSession: (id: string, title: string) => Promise<void>;
-  /** Move an idle session into an already-known project, preserving history. */
+  /** Move a local session, deferring an active turn to its boundary without changing live scope. */
   /** `projectPath: null` moves the session into the temporary group. */
   moveSessionProject: (id: string, projectPath: string | null) => Promise<boolean>;
   deleteSession: (id: string) => Promise<void>;

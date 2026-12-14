@@ -58,6 +58,7 @@ function buildHarness({ hostCall, sidecarCall }) {
     "node:path": path,
     "@pi-desktop/shared": { ErrorCodes, IPC },
     "../importers": {},
+    "../runtime/session-project-move": {},
     "../services/session-collaboration": {},
     "../bootstrap/remote-hosts.js": { getActiveRemoteHostsBoot: () => null },
     "../jarvis/execution-policy": jarvisExecutionPolicy,

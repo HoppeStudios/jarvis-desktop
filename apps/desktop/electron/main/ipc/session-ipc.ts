@@ -1,4 +1,5 @@
 import { shell } from "electron";
+import { rebindCommittedProject } from "../runtime/session-project-move";
 import type { ModeCatalogService } from "../runtime/mode-catalog";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { mkdirSync } from "node:fs";
@@ -120,6 +121,7 @@ export type SessionIpcDependencies = {
   modeCatalog: Pick<ModeCatalogService, "snapshotFor">;
   /** Release what other surfaces keep for a deleted session (plugin view pages). */
   onSessionDeleted?: (sessionId: string) => void;
+  onProjectMove?: (sessionId: string, pending: boolean) => void;
 };
 
 export function registerSessionIpc({
@@ -139,7 +141,7 @@ export function registerSessionIpc({
   forgetTranscriptRewriteHistory,
   stripWinLongPrefix,
   modeCatalog,
-  onSessionDeleted,
+  onSessionDeleted, onProjectMove,
 }: SessionIpcDependencies): void {
   let host: HostProcess | null = null;
   let sidecar: AgentSidecar | null = null;
@@ -155,8 +157,8 @@ export function registerSessionIpc({
    * The shared gate for transcript-rewrite entrances — replacement, bounded
    * mutations and revision activation all rewrite the host-side transcript.
    * Each entrance uses this boundary rather than remembering its own
-   * (#1612, #1613): refuse while a turn is running (consistent with fork and
-   * move), serialize overlapping operations per session, and drain the
+   * (#1612, #1613): refuse while a turn is running (as with fork),
+   * serialize overlapping operations per session, and drain the
    * persistence outbox so writes queued before the rewrite land in the old
    * transcript rather than replaying into the new one. The persistence fence
    * also holds callbacks delivered after that drain: successful rewrites
@@ -528,40 +530,20 @@ export function registerSessionIpc({
       }
       const releaseSessionOperation = await acquireSessionOperation(sessionId);
       try {
-      if (activeTurns.has(sessionId)) {
-        throw Object.assign(new Error("Cannot move a running session"), {
-          errorCode: ErrorCodes.AGENT_BUSY,
-        });
-      }
-      let result: { session?: (RuntimeSession & { projectPath?: string | null }) | null };
-      try {
-        result = await host.call("session.moveProject", { sessionId, projectPath });
-      } catch (error: any) {
-        // The durable running-turn guard can still reject a session whose turn
-        // began between the check above and the host call.
-        if (error?.data?.errorCode === ErrorCodes.CONFLICT) {
-          throw Object.assign(new Error("Cannot move a running session"), {
-            errorCode: ErrorCodes.AGENT_BUSY,
-          });
-        }
-        throw error;
-      }
+      const result = await host.call<{
+        status: "queued" | "applied";
+        pendingProjectMove: unknown;
+        session?: RuntimeSession | null;
+      }>("session.moveProject", { sessionId, projectPath });
       if (!result.session) return result;
-      const movedProjectPath = result.session.projectPath?.trim() || null;
-      sessionProjects.set(sessionId, movedProjectPath);
-      // The live pi-agent caches the project instruction root and vendor auth
-      // bindings. Drop it after a successful move so the next turn is rebuilt
-      // from the moved session's own project instead of the previous one.
-      if (sidecar) {
-        sidecar.clearProjectInstructionRoot(sessionId);
-        sidecar.clearVendorAuthBindings(sessionId);
-        await sidecar
-          .call("agent.disposeSession", { sessionId })
-          .catch(() => undefined);
-        if (movedProjectPath) {
-          sidecar.setProjectInstructionRoot(sessionId, movedProjectPath);
-        }
+      // Queued requests (including detach) keep every current-turn binding.
+      // A cancellation can be applied while busy, but must not retire its runtime.
+      if (result.status === "queued" || activeTurns.has(sessionId)) {
+        onProjectMove?.(sessionId, true); return result;
       }
+      const movedProjectPath = result.session.projectPath?.trim() || null;
+      await rebindCommittedProject(sessionId, movedProjectPath, sessionProjects, sidecar);
+      onProjectMove?.(sessionId, false);
       const { providers, defaults } = await sessionCapabilityContext();
       logger.app("session", "info", "session project moved", {
         sessionId,

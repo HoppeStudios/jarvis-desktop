@@ -52,6 +52,11 @@ pub(super) fn decorate_session(db: &Database, mut value: Value) -> Result<Value,
             value["remoteWorkspace"] = json!(remote);
         }
     }
+    if let Some(id) = value.get("id").and_then(Value::as_str) {
+        let pending = crate::session_project_moves::pending(db, id)
+            .map_err(|e| rpc_err(1000, e.to_string(), "INTERNAL"))?;
+        value["pendingProjectMove"] = json!(pending);
+    }
     Ok(value)
 }
 pub(super) fn session_value(

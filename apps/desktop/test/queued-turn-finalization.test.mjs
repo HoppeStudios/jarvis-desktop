@@ -35,7 +35,7 @@ function deferred() {
 const SESSION = "s1";
 const FIRST_TURN = "initial";
 
-function fixture({ onTurnEnded } = {}) {
+function fixture({ onTurnEnded, reconcileSessionProject } = {}) {
   const activeTurns = new Map([[SESSION, FIRST_TURN]]);
   const persistedQueue = new Map();
   const prompts = [];
@@ -160,7 +160,7 @@ function fixture({ onTurnEnded } = {}) {
       throw new Error("not used by this fixture");
     },
     isQuitting: () => quitting,
-    onTurnEnded,
+    onTurnEnded, reconcileSessionProject,
   });
 
   bridge.ingest({
@@ -593,4 +593,24 @@ test("an idempotent Goal retry never repeats the accepted replacement callback",
   assert.equal(retry.id, first.id);
   assert.equal(replacements, 1);
   assert.equal(f.persistedQueue.size, 1);
+});
+
+
+test("abort holding the operation can join event finalization without waiting on its own lease", { timeout: 2000 }, async () => {
+  const order = [];
+  const f = fixture({ reconcileSessionProject: async () => { order.push("rebound"); } });
+  const releaseAbort = await f.coordination.acquireSessionOperation(SESSION);
+  const eventFinish = f.finish("completed");
+  await setImmediate();
+  const abortJoin = f.finishTurn(SESSION, "aborted", "TURN_ABORTED", { turnId: FIRST_TURN });
+  f.writes[0].resolve({ ok: true });
+  await Promise.all([eventFinish, abortJoin]);
+  assert.deepEqual(order, [], "the executing runtime is not retired under abort's lease");
+  const nextLaunch = f.coordination.acquireSessionOperation(SESSION).then((release) => {
+    try { assert.deepEqual(order, ["rebound"]); order.push("next-launch"); } finally { release(); }
+  });
+  releaseAbort();
+  await nextLaunch;
+  assert.deepEqual(order, ["rebound", "next-launch"]);
+  assert.equal(f.writes.length, 1);
 });
