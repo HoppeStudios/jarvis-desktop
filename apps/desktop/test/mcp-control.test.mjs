@@ -844,6 +844,14 @@ test("renderer refresh events fire only for mutating control operations", () => 
     mcpControlRendererEvent(
       sessionOp("agent/prompt"),
       { accepted: true },
+      [{ sessionId: "s1", selectView: false }],
+    ),
+    { reason: "mcp.prompt" },
+  );
+  assert.deepEqual(
+    mcpControlRendererEvent(
+      sessionOp("agent/prompt"),
+      { accepted: true },
       [{ sessionId: "s1" }],
       "plugin",
     ),

@@ -390,6 +390,7 @@ const CORE_TOOL_SPECS = [
       sessionId: stringSchema("Target session id."),
       content: stringSchema("Prompt text."),
       viewingSessionId: stringSchema(),
+      selectView: booleanSchema("Set false to run the turn without moving the visible chat."),
       attachments: { type: "array", items: anySchema() },
     }, ["sessionId", "content"]),
     "agent/prompt",
@@ -763,8 +764,16 @@ export function mcpControlRendererEvent(
     typeof (args[0] as { sessionId?: unknown }).sessionId === "string"
       ? (args[0] as { sessionId: string }).sessionId.trim()
       : "";
+  const keepVisibleChat =
+    operation.id === "agent/prompt" &&
+    args[0] &&
+    typeof args[0] === "object" &&
+    (args[0] as { selectView?: unknown }).selectView === false;
   if (operation.id === "agent/prompt" && promptedSessionId) {
     if (source === "plugin") return { reason: "plugin.prompt" };
+    // A background caller (a forwarding watcher, a scheduler) can declare that the
+    // visible chat must stay where it is; the turn still runs in the target session.
+    if (keepVisibleChat) return { reason: "mcp.prompt" };
     return { reason: "mcp.prompt", selectSessionId: promptedSessionId };
   }
   if (operation.id === "project/set") {
