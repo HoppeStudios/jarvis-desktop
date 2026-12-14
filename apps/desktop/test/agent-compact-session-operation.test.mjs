@@ -65,6 +65,7 @@ function buildHarness({ hostCall, sidecarCall }) {
       isGlobalPermissionMode: () => false,
       isRpcTimeoutError: () => false,
     },
+    "../runtime/session-project-move": load("../electron/main/runtime/session-project-move.ts", {}),
     "../composer-mcp": { expandMcpInvocation: () => null },
     "../runtime/mode-runs": { modeContinuationOrigin: () => undefined },
     "../runtime/mode-sidecar-definition": load("../electron/main/runtime/mode-sidecar-definition.ts", {}),
@@ -178,6 +179,7 @@ test("abort does not wait for the in-flight compaction, and the mark clears when
   const h = buildHarness({
     hostCall: async (method) => {
       if (method === "session.get") return { session: { id: "s1", compactionRecordId: "c0" } };
+      if (method === "session.settleProjectMove") return { applied: false };
       if (method === "session.beginTurn") throw new Error("sentinel: prompt reached beginTurn");
       return {};
     },
@@ -228,6 +230,7 @@ test("a duplicate compact is refused at admission and never clears the first gua
   const h = buildHarness({
     hostCall: async (method) => {
       if (method === "session.get") return { session: { id: "s1", compactionRecordId: "c0" } };
+      if (method === "session.settleProjectMove") return { applied: false };
       if (method === "session.beginTurn") throw new Error("sentinel: prompt reached beginTurn");
       return {};
     },
