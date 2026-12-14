@@ -594,3 +594,42 @@ test("stopping a run of another mode touches no goal", async () => {
   await f.coordinator.control({ sessionId: "s1", runId: "run1", expectedRevision: 3, action: "stop" });
   assert.equal(f.calls.some((call) => call.method === "goals.setStatus"), false);
 });
+
+function continuationFixture(startContinuation) {
+  const warnings = [];
+  const coordinator = createModeRunCoordinator({
+    getHost: () => ({ call: async (method) => (method === "modes.get" ? { run: run({ modeId: "goal" }) } : {}) }),
+    catalog: { definition: async () => staged },
+    startContinuation,
+    abortTurn: async () => {},
+    notifyTurn: async () => {},
+    logger: { app: (...args) => warnings.push(args) },
+    isQuitting: () => false,
+  });
+  return { coordinator, warnings };
+}
+
+test("a continuation rejected because the session is busy is retried, not dropped", async () => {
+  let attempts = 0;
+  const { coordinator, warnings } = continuationFixture(async () => {
+    attempts += 1;
+    if (attempts <= 2) throw Object.assign(new Error("session is busy"), { errorCode: "AGENT_BUSY" });
+  });
+  await coordinator.settleTurn("s1", "unknown-turn", { reason: "completed" });
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.equal(attempts, 3);
+  assert.deepEqual(warnings, []);
+});
+
+test("a continuation rejected for any other reason still logs once", async () => {
+  let attempts = 0;
+  const { coordinator, warnings } = continuationFixture(async () => {
+    attempts += 1;
+    throw Object.assign(new Error("host unavailable"), { errorCode: "HOST_UNAVAILABLE" });
+  });
+  await coordinator.settleTurn("s1", "unknown-turn", { reason: "completed" });
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.equal(attempts, 1);
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0][3].data, "HOST_UNAVAILABLE");
+});

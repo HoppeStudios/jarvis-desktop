@@ -49,6 +49,7 @@ mod write_scope_tests;
 
 use std::io::{self, BufRead, BufReader as StdBufReader, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -56,7 +57,7 @@ use std::time::{Duration, Instant};
 use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tokio::sync::{mpsc, oneshot, Mutex, Semaphore};
+use tokio::sync::{mpsc, oneshot, Mutex, OwnedSemaphorePermit, Semaphore};
 
 use crate::agent_capabilities::CapabilityLevel;
 use crate::artifacts;
@@ -358,8 +359,16 @@ pub async fn serve(state: Arc<Mutex<AppState>>) -> Result<()> {
     // Keep request tasks bounded as well as tool executions. Tool calls have
     // their own class/session budgets below; this cap protects the host from
     // non-tool RPC bursts and prevents an unbounded tokio task fan-out.
+    //
+    // A burst beyond the in-flight cap is queued rather than rejected: the
+    // client's 130s deadline is far longer than the momentary gap a fan-out
+    // burst leaves open, so an instant `HOST_OVERLOADED` was a self-inflicted
+    // failure (window snapping, corner preference and scheduled dispatch all
+    // tripped it at startup). The queue keeps the same protection while only
+    // rejecting when it is genuinely full or the wait expires.
     const MAX_IN_FLIGHT_RPC: usize = 32;
     let request_slots = Arc::new(Semaphore::new(MAX_IN_FLIGHT_RPC));
+    let queued_requests = Arc::new(AtomicUsize::new(0));
     let mut request_tasks = tokio::task::JoinSet::new();
 
     // Keep stdio off Tokio's blocking pool. Under process/thread pressure,
@@ -483,25 +492,27 @@ pub async fn serve(state: Arc<Mutex<AppState>>) -> Result<()> {
                 let params = req.params.unwrap_or(json!({}));
                 let state = state.clone();
                 let tx = tx.clone();
-                let permit = match request_slots.clone().try_acquire_owned() {
-                    Ok(permit) => permit,
-                    Err(_) => {
-                        let response = JsonRpcResponse {
-                            jsonrpc: "2.0",
-                            id,
-                            result: None,
-                            error: Some(rpc_err(
-                                -32029,
-                                "host RPC capacity is exhausted",
-                                "HOST_OVERLOADED",
-                            )),
-                        };
-                        response_limits::send_response(&tx, response);
-                        continue 'serve;
-                    }
-                };
-
+                let slots = request_slots.clone();
+                let queued = queued_requests.clone();
                 request_tasks.spawn(async move {
+                    // Acquisition happens inside the task so the serve loop
+                    // never blocks behind a queued request; the queue depth is
+                    // what bounds fan-out, not the loop.
+                    let permit = match acquire_rpc_slot(&slots, &queued).await {
+                        Ok(permit) => permit,
+                        Err(message) => {
+                            response_limits::send_response(
+                                &tx,
+                                JsonRpcResponse {
+                                    jsonrpc: "2.0",
+                                    id,
+                                    result: None,
+                                    error: Some(rpc_err(-32029, &message, "HOST_OVERLOADED")),
+                                },
+                            );
+                            return;
+                        }
+                    };
                     let _permit = permit;
                     let budget = request_budget_ms(&method, &params);
                     // Deferred checkpoint writes are committed after the
@@ -565,6 +576,37 @@ pub async fn serve(state: Arc<Mutex<AppState>>) -> Result<()> {
     input_error
         .map(|error| Err(anyhow!("{error}")))
         .unwrap_or(Ok(()))
+}
+
+/// Bound on requests waiting for an in-flight RPC slot. Mirrors the tool
+/// admission queue so a burst is absorbed instead of dropped.
+const MAX_QUEUED_RPC: usize = 64;
+/// How long a queued request waits for a slot before `HOST_OVERLOADED`.
+const RPC_QUEUE_WAIT_MS: u64 = 30_000;
+
+/// Take an in-flight RPC slot, waiting behind a bounded queue instead of
+/// rejecting outright. Returns the owner error message when the queue is full
+/// or the wait expires; callers turn that into `HOST_OVERLOADED`.
+async fn acquire_rpc_slot(
+    slots: &Arc<Semaphore>,
+    queued: &Arc<AtomicUsize>,
+) -> Result<OwnedSemaphorePermit, String> {
+    let depth = queued.fetch_add(1, Ordering::Relaxed) + 1;
+    if depth > MAX_QUEUED_RPC {
+        queued.fetch_sub(1, Ordering::Relaxed);
+        return Err(format!(
+            "host RPC capacity is exhausted; bounded queue is full ({depth} queued)"
+        ));
+    }
+    let acquired =
+        tokio::time::timeout(Duration::from_millis(RPC_QUEUE_WAIT_MS), slots.clone().acquire_owned())
+            .await;
+    queued.fetch_sub(1, Ordering::Relaxed);
+    match acquired {
+        Ok(Ok(permit)) => Ok(permit),
+        Ok(Err(_)) => Err("host RPC slot pool closed".into()),
+        Err(_) => Err("host RPC capacity did not become available in time".into()),
+    }
 }
 
 /// Wall-clock budget for ordinary non-tool RPC requests. The long-running
@@ -11543,5 +11585,52 @@ mod update_settings_tests {
         ] {
             assert!(validate_settings_value(&value).is_err(), "{value}");
         }
+    }
+}
+
+#[cfg(test)]
+mod rpc_admission_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn queued_requests_wait_for_a_slot_instead_of_being_rejected() {
+        let slots = Arc::new(Semaphore::new(1));
+        let queued = Arc::new(AtomicUsize::new(0));
+        let held = slots.clone().acquire_owned().await.unwrap();
+
+        let waiter_slots = slots.clone();
+        let waiter_queued = queued.clone();
+        let waiter = tokio::spawn(async move { acquire_rpc_slot(&waiter_slots, &waiter_queued).await });
+        // The waiter is queued, not rejected: the depth counter proves it.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(queued.load(Ordering::Relaxed), 1);
+
+        drop(held);
+        assert!(waiter.await.unwrap().is_ok());
+        assert_eq!(queued.load(Ordering::Relaxed), 0);
+    }
+
+    #[tokio::test]
+    async fn a_full_queue_reports_overloaded_instead_of_growing_without_bound() {
+        let slots = Arc::new(Semaphore::new(1));
+        let queued = Arc::new(AtomicUsize::new(0));
+        let _held = slots.clone().acquire_owned().await.unwrap();
+
+        let mut waiters = Vec::new();
+        for _ in 0..MAX_QUEUED_RPC {
+            let (slots, queued) = (slots.clone(), queued.clone());
+            waiters.push(tokio::spawn(async move { acquire_rpc_slot(&slots, &queued).await }));
+        }
+        // Let the queued tasks register their depth before the overflow check.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let overflow = acquire_rpc_slot(&slots, &queued).await;
+        let message = overflow.unwrap_err();
+        assert!(message.contains("bounded queue is full"), "{message}");
+
+        drop(_held);
+        for waiter in waiters {
+            assert!(waiter.await.unwrap().is_ok());
+        }
+        assert_eq!(queued.load(Ordering::Relaxed), 0);
     }
 }

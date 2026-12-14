@@ -71,6 +71,10 @@ export type ModeTurnNotice =
 
 export type ModeRunCoordinator = ReturnType<typeof createModeRunCoordinator>;
 
+/** Retries and spacing for a continuation rejected because the session is busy. */
+const CONTINUATION_BUSY_RETRIES = 5;
+const CONTINUATION_BUSY_BACKOFF_MS = 400;
+
 export function createModeRunCoordinator(deps: {
   getHost: () => HostCaller | null;
   catalog: ModeCatalogService;
@@ -105,17 +109,33 @@ export function createModeRunCoordinator(deps: {
   function scheduleContinuation(sessionId: string, origin: Exclude<ModeTurnOrigin, "user">): void {
     if (deps.isQuitting() || pendingContinuations.has(sessionId)) return;
     pendingContinuations.add(sessionId);
-    setTimeout(() => {
-      pendingContinuations.delete(sessionId);
+    // A continuation dropped on `AGENT_BUSY` used to leave the run waiting for
+    // a turn that never came, so the run only ended when the winning turn
+    // happened to be a mode-run turn itself. Retry a few times with a short
+    // backoff; admission is re-checked on every attempt, so a user turn that
+    // still owns the session simply ends the retries.
+    const attempt = async (retriesLeft: number): Promise<void> => {
       if (deps.isQuitting()) return;
-      void deps.startContinuation(sessionId, origin, MODE_CONTINUATION_CONTENT).catch((error: unknown) => {
+      try {
+        await deps.startContinuation(sessionId, origin, MODE_CONTINUATION_CONTENT);
+        return;
+      } catch (error: unknown) {
+        const code = (error as { errorCode?: string })?.errorCode;
+        if (code === "AGENT_BUSY" && retriesLeft > 0) {
+          setTimeout(() => void attempt(retriesLeft - 1), CONTINUATION_BUSY_BACKOFF_MS);
+          return;
+        }
         // A user turn that started first owns the session; the run continues
         // from that turn's settlement instead.
         deps.logger.app("session", "warn", "mode continuation was not started", {
           sessionId,
-          data: String((error as { errorCode?: string })?.errorCode ?? error),
+          data: String(code ?? error),
         });
-      });
+      }
+    };
+    setTimeout(() => {
+      pendingContinuations.delete(sessionId);
+      void attempt(CONTINUATION_BUSY_RETRIES);
     }, 0);
   }
 

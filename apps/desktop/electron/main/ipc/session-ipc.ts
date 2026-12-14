@@ -702,6 +702,22 @@ export function registerSessionIpc({
     if (openError) throw new Error(openError);
     return { ok: true, path: scratchPath };
   });
+/**
+ * The Host refuses a configuration change while the session still owes work: a
+ * pending approval, a queued or running execution, or a running turn. The raw
+ * `PLAN_CONFIGURATION_BLOCKED` code reads as an internal fault, so keep the
+ * code (callers branch on it) and replace the message with what to do.
+ */
+function describeConfigureFailure(error: unknown): unknown {
+  if ((error as { errorCode?: string })?.errorCode !== "PLAN_CONFIGURATION_BLOCKED") return error;
+  return Object.assign(
+    new Error(
+      "This chat is still working. Wait for the current and queued turns to finish before changing its mode or model.",
+    ),
+    { errorCode: "PLAN_CONFIGURATION_BLOCKED" },
+  );
+}
+
   handle(
     IPC.invoke.sessionConfigure,
     async (
@@ -721,10 +737,15 @@ export function registerSessionIpc({
       // definition; the Host persists it as the session's policy snapshot.
       const modeSnapshot = await modeCatalog.snapshotFor(config.mode);
       const { providers, defaults } = await sessionCapabilityContext();
-      const result = await host.call<{ session?: RuntimeSession | null }>(
-        "session.configure",
-        { id, ...jarvisSessionPolicy(config, defaults, false), ...(modeSnapshot ? { modeSnapshot } : {}) },
-      );
+      const result = await host
+        .call<{ session?: RuntimeSession | null }>("session.configure", {
+          id,
+          ...jarvisSessionPolicy(config, defaults, false),
+          ...(modeSnapshot ? { modeSnapshot } : {}),
+        })
+        .catch((error: unknown) => {
+          throw describeConfigureFailure(error);
+        });
       if (!result.session) return result;
       await sidecar?.call("agent.invalidateCacheWarming", { sessionId: id }).catch(() => undefined);
       const session = enrichSession(result.session, providers, defaults);
