@@ -4686,6 +4686,7 @@ async fn handle_request(
                             tool = %p.tool_name,
                             session_id = %p.session_id,
                             error_code = error.code(),
+                            wait_reason = error.wait_reason(),
                             "tool admission rejected"
                         );
                         let mut result = json!({

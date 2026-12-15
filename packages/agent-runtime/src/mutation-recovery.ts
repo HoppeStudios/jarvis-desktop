@@ -16,6 +16,12 @@ export const RECOVERABLE_MUTATION_ERROR_CODES = new Set([
   "EDIT_TAG_UNKNOWN",
   "EDIT_LINES_UNSEEN",
 ]);
+/**
+ * Host capacity admission failures (the tool queue waited and expired) are
+ * transient and retriable: the model did nothing wrong with the edit, so they
+ * never strike the per-path blind-retry budget that stops a turn.
+ */
+export const HOST_CAPACITY_MUTATION_ERROR_CODES = new Set(["HOST_OVERLOADED"]);
 
 export function mutationTerminationAdvice(
   kind: "edit" | "patch-command",
