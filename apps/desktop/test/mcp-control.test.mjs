@@ -833,6 +833,14 @@ test("renderer refresh events fire only for mutating control operations", () => 
     { reason: "plugin.session" },
   );
   assert.deepEqual(
+    mcpControlRendererEvent(
+      sessionOp("session/create"),
+      { session: { id: "s3", projectPath: "/tmp/p" } },
+      [{ title: "Discord DM forwarding", selectView: false }],
+    ),
+    { reason: "mcp.session" },
+  );
+  assert.deepEqual(
     mcpControlRendererEvent(sessionOp("session/configure"), { session: { id: "s1" } }, ["s1", { mode: "agent" }]),
     { reason: "mcp.session" },
   );

@@ -328,6 +328,7 @@ const CORE_TOOL_SPECS = [
       providerId: stringSchema(),
       modelId: stringSchema(),
       thinkingLevel: { type: "string", enum: ["off", "minimal", "low", "medium", "high", "xhigh", "max"] },
+      selectView: { type: "boolean", description: "False keeps the visible chat unchanged." },
     }),
     "session/create",
     (input) => [stripSecretMaterial(input)],
@@ -354,7 +355,7 @@ const CORE_TOOL_SPECS = [
   coreTool(
     "pi_session_fork",
     "Fork a session, optionally at a transcript message.",
-    objectSchema({ id: stringSchema("Source session id."), title: stringSchema(), throughMessageId: stringSchema() }, ["id"]),
+    objectSchema({ id: stringSchema("Source session id."), title: stringSchema(), throughMessageId: stringSchema(), selectView: { type: "boolean" } }, ["id"]),
     "session/fork",
     (input) => [{ sessionId: input.id, title: input.title, throughMessageId: input.throughMessageId }],
   ),
@@ -743,6 +744,11 @@ export function mcpControlRendererEvent(
   if (operation.id === "session/create" || operation.id === "session/fork") {
     if (!sessionId) return null;
     if (source === "plugin") return { reason: "plugin.session" };
+    // A background caller (a forwarding watcher) can create its chat without
+    // stealing the visible one; the session still exists and is addressed by id.
+    const keepVisible =
+      args[0] && typeof args[0] === "object" && (args[0] as { selectView?: unknown }).selectView === false;
+    if (keepVisible) return { reason: "mcp.session" };
     return {
       reason: "mcp.session",
       selectSessionId: sessionId,
