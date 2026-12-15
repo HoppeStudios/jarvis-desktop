@@ -827,7 +827,9 @@ fn shell_result_budgets(stdout_len: usize, stderr_len: usize) -> (OutputBudget, 
         return (BUDGET_SHELL, BUDGET_SHELL_ERR);
     }
     let err_bytes = stderr_len.min(SHELL_ERR_SHARE_BYTES);
-    let out_bytes = SHELL_RESULT_MAX_BYTES.saturating_sub(err_bytes).min(BUDGET_SHELL.max_bytes);
+    let out_bytes = SHELL_RESULT_MAX_BYTES
+        .saturating_sub(err_bytes)
+        .min(BUDGET_SHELL.max_bytes);
     (
         OutputBudget {
             max_bytes: out_bytes,
@@ -3567,8 +3569,7 @@ fn finish_foreground_bash(
             // file to Grep instead of just apologizing. The runner-error probe
             // runs first: the marker must be found before the tail budget can
             // cut it away.
-            let (out_budget, err_budget) =
-                shell_result_budgets(stdout.len(), stderr.len());
+            let (out_budget, err_budget) = shell_result_budgets(stdout.len(), stderr.len());
             let (stdout, budget_trunc_out) =
                 truncate_with_spill(&stdout, out_budget, scratch, "bash-stdout");
             let (stderr, budget_trunc_err) =
@@ -4112,7 +4113,10 @@ mod tests {
         assert_eq!(err.max_bytes, 0);
         let (out, err) = shell_result_budgets(0, 200 * 1024);
         assert_eq!(err.max_bytes, SHELL_ERR_SHARE_BYTES);
-        assert_eq!(out.max_bytes, SHELL_RESULT_MAX_BYTES - SHELL_ERR_SHARE_BYTES);
+        assert_eq!(
+            out.max_bytes,
+            SHELL_RESULT_MAX_BYTES - SHELL_ERR_SHARE_BYTES
+        );
         // Under the ceiling nothing tightens.
         // Under the ceiling nothing tightens.
         let (untouched_out, untouched_err) = shell_result_budgets(BUDGET_SHELL.max_bytes, 1024);
