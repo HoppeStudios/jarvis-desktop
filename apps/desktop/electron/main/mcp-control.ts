@@ -328,7 +328,7 @@ const CORE_TOOL_SPECS = [
       providerId: stringSchema(),
       modelId: stringSchema(),
       thinkingLevel: { type: "string", enum: ["off", "minimal", "low", "medium", "high", "xhigh", "max"] },
-      selectView: { type: "boolean", description: "False keeps the visible chat unchanged." },
+      selectView: booleanSchema("Keep the visible chat unchanged by default. Set true only when the user explicitly asks to open the created chat."),
     }),
     "session/create",
     (input) => [stripSecretMaterial(input)],
@@ -355,9 +355,9 @@ const CORE_TOOL_SPECS = [
   coreTool(
     "pi_session_fork",
     "Fork a session, optionally at a transcript message.",
-    objectSchema({ id: stringSchema("Source session id."), title: stringSchema(), throughMessageId: stringSchema(), selectView: { type: "boolean" } }, ["id"]),
+    objectSchema({ id: stringSchema("Source session id."), title: stringSchema(), throughMessageId: stringSchema(), selectView: booleanSchema("Set true only when the user asks to open the fork.") }, ["id"]),
     "session/fork",
-    (input) => [{ sessionId: input.id, title: input.title, throughMessageId: input.throughMessageId }],
+    (input) => [{ sessionId: input.id, title: input.title, throughMessageId: input.throughMessageId, selectView: input.selectView }],
   ),
   coreTool(
     "pi_session_delete",
@@ -391,7 +391,7 @@ const CORE_TOOL_SPECS = [
       sessionId: stringSchema("Target session id."),
       content: stringSchema("Prompt text."),
       viewingSessionId: stringSchema(),
-      selectView: booleanSchema("Set false to run the turn without moving the visible chat."),
+      selectView: booleanSchema("Run in the background by default. Set true only when the user explicitly asks to open the target chat."),
       attachments: { type: "array", items: anySchema() },
     }, ["sessionId", "content"]),
     "agent/prompt",
@@ -741,14 +741,14 @@ export function mcpControlRendererEvent(
     workspace?: { path?: string | null } | null;
   } | null;
   const sessionId = payload?.session?.id?.trim();
+  // Model and automation callers commonly omit presentation arguments. A write
+  // refreshes the sidebar but does not imply consent to navigate the desktop.
+  const selectView = args[0] !== null && typeof args[0] === "object" &&
+    (args[0] as { selectView?: unknown }).selectView === true;
   if (operation.id === "session/create" || operation.id === "session/fork") {
     if (!sessionId) return null;
     if (source === "plugin") return { reason: "plugin.session" };
-    // A background caller (a forwarding watcher) can create its chat without
-    // stealing the visible one; the session still exists and is addressed by id.
-    const keepVisible =
-      args[0] && typeof args[0] === "object" && (args[0] as { selectView?: unknown }).selectView === false;
-    if (keepVisible) return { reason: "mcp.session" };
+    if (!selectView) return { reason: "mcp.session" };
     return {
       reason: "mcp.session",
       selectSessionId: sessionId,
@@ -770,16 +770,9 @@ export function mcpControlRendererEvent(
     typeof (args[0] as { sessionId?: unknown }).sessionId === "string"
       ? (args[0] as { sessionId: string }).sessionId.trim()
       : "";
-  const keepVisibleChat =
-    operation.id === "agent/prompt" &&
-    args[0] &&
-    typeof args[0] === "object" &&
-    (args[0] as { selectView?: unknown }).selectView === false;
   if (operation.id === "agent/prompt" && promptedSessionId) {
     if (source === "plugin") return { reason: "plugin.prompt" };
-    // A background caller (a forwarding watcher, a scheduler) can declare that the
-    // visible chat must stay where it is; the turn still runs in the target session.
-    if (keepVisibleChat) return { reason: "mcp.prompt" };
+    if (!selectView) return { reason: "mcp.prompt" };
     return { reason: "mcp.prompt", selectSessionId: promptedSessionId };
   }
   if (operation.id === "project/set") {

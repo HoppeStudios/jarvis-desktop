@@ -96,7 +96,15 @@ async function waitForReply(sessionId, userText) {
 
 await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "0" } });
 await tool("pi_project_open", { path: project });
-const created = await tool("pi_session_create", { title: "ext e2e", projectPath: project, mode: "agent" });
+const seededProvider = (await invoke("providers/list")).providers?.find((provider) => provider.name === "E2E stub");
+if (!seededProvider?.id) throw new Error("Seeded E2E stub provider was not found");
+// This scenario later interacts with the visible renderer and switches model
+// bindings. Make both intentions explicit instead of relying on navigation to
+// select a chat and persist its composer default.
+const created = await tool("pi_session_create", {
+  title: "ext e2e", projectPath: project, mode: "agent",
+  providerId: seededProvider.id, modelId: "stub-1", selectView: true,
+});
 const sessionId = created?.session?.id ?? created?.id;
 check("session created", !!sessionId, sessionId);
 

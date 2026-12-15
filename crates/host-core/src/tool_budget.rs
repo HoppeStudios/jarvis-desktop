@@ -638,9 +638,7 @@ impl ToolBudget {
                     state
                         .waiting
                         .iter()
-                        .find(|entry| {
-                            entry.id == guard.id.expect("waiting request has a queue id")
-                        })
+                        .find(|entry| entry.id == guard.id.expect("waiting request has a queue id"))
                         .map_or("capacity", |entry| entry.initial_wait_reason)
                 };
                 Err(AdmissionError::QueueWaitTimeout { reason })

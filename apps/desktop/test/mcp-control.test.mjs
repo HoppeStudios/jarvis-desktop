@@ -153,6 +153,7 @@ const fixtureChannels = {
   projectSet: "pi-desktop/project/set",
   sessionGet: "pi-desktop/session/get",
   sessionCreate: "pi-desktop/session/create",
+  sessionFork: "pi-desktop/session/fork",
   sessionDelete: "pi-desktop/session/delete",
   sessionConfigure: "pi-desktop/session/configure",
   plansResolve: "pi-desktop/plans/resolve",
@@ -209,6 +210,7 @@ test("local MCP control server authenticates, discovers, and invokes desktop ope
       if (channel === "pi-desktop/session/create") {
         return { session: { id: "session-created", projectPath: args[0]?.projectPath ?? null } };
       }
+      if (channel === fixtureChannels.sessionFork) return { session: { id: "forked" } };
       if (channel === "pi-desktop/session/get") {
         if (args[0]?.id === largeSession.session.id) return largeSession;
         if (args[0]?.id === smallSession.session.id) return smallSession;
@@ -492,6 +494,21 @@ test("local MCP control server authenticates, discovers, and invokes desktop ope
   assert.equal(created.body.result.structuredContent.session.id, "session-created");
   assert.equal(calls.at(-1).args[0].secretValue, undefined);
   assert.equal(calls.at(-1).args[0].title, "from mcp");
+  assert.deepEqual(events.at(-1), { reason: "mcp.session" });
+  const prompt = await post(info.url, info.token, {
+    jsonrpc: "2.0", id: 112, method: "tools/call",
+    params: { name: "pi_agent_prompt", arguments: { sessionId: "session-created", content: "Background work" } },
+  }, { "Mcp-Session-Id": sessionId });
+  assert.equal(prompt.body.result.isError, undefined);
+  assert.equal(calls.at(-1).channel, fixtureChannels.agentPrompt);
+  assert.deepEqual(events.at(-1), { reason: "mcp.prompt" });
+  const fork = await post(info.url, info.token, {
+    jsonrpc: "2.0", id: 113, method: "tools/call",
+    params: { name: "pi_session_fork", arguments: { id: "session-created", selectView: true } },
+  }, { "Mcp-Session-Id": sessionId });
+  assert.equal(fork.body.result.structuredContent.session.id, "forked");
+  assert.equal(calls.at(-1).args[0].selectView, true);
+  assert.deepEqual(events.at(-1), { reason: "mcp.session", selectSessionId: "forked", projectPath: null });
 
   const refreshCount = events.filter(Boolean).length;
   const readSession = await post(
@@ -821,7 +838,7 @@ test("renderer refresh events fire only for mutating control operations", () => 
   assert.equal(mcpControlRendererEvent(sessionOp("session/list"), { sessions: [] }, []), null);
   assert.deepEqual(
     mcpControlRendererEvent(sessionOp("session/create"), { session: { id: "s1", projectPath: "/tmp/p" } }, []),
-    { reason: "mcp.session", selectSessionId: "s1", projectPath: "/tmp/p" },
+    { reason: "mcp.session" },
   );
   assert.deepEqual(
     mcpControlRendererEvent(
@@ -846,7 +863,7 @@ test("renderer refresh events fire only for mutating control operations", () => 
   );
   assert.deepEqual(
     mcpControlRendererEvent(sessionOp("agent/prompt"), { accepted: true }, [{ sessionId: "s1" }]),
-    { reason: "mcp.prompt", selectSessionId: "s1" },
+    { reason: "mcp.prompt" },
   );
   assert.deepEqual(
     mcpControlRendererEvent(
@@ -874,6 +891,38 @@ test("renderer refresh events fire only for mutating control operations", () => 
     ),
     { reason: "plugin.session.open", selectSessionId: "s1", projectPath: "/tmp/p" },
   );
+});
+
+test("model control creates, forks and prompts without changing the visible session by default", async () => {
+  const calls = [];
+  const events = [];
+  const controller = createMcpControlController({
+    channels: fixtureChannels,
+    invoke: async (channel, args) => {
+      calls.push({ channel, args });
+      if (channel === fixtureChannels.agentPrompt) return { accepted: true };
+      return { session: { id: "background-chat", projectPath: "/another-project" } };
+    },
+    onOperationComplete: (operation, result, args, source) => {
+      events.push(mcpControlRendererEvent(operation, result, args, source));
+    },
+  });
+  const invoke = (operation, input, source) => controller.invoke({ operation, args: [input], source });
+  assert.equal((await invoke("session/create", { title: "Background" })).session.id, "background-chat");
+  assert.equal((await invoke("session/fork", { sessionId: "source-chat" })).session.id, "background-chat");
+  assert.equal((await invoke("agent/prompt", { sessionId: "background-chat", content: "Work here" })).accepted, true);
+  assert.deepEqual(events, [{ reason: "mcp.session" }, { reason: "mcp.session" }, { reason: "mcp.prompt" }]);
+  assert.equal(calls[2].args[0].sessionId, "background-chat");
+  await invoke("session/create", { selectView: true });
+  await invoke("session/fork", { sessionId: "source-chat", selectView: true });
+  await invoke("agent/prompt", { sessionId: "background-chat", selectView: true });
+  await invoke("agent/prompt", { sessionId: "background-chat", selectView: true }, "plugin");
+  assert.deepEqual(events.slice(3), [
+    { reason: "mcp.session", selectSessionId: "background-chat", projectPath: "/another-project" },
+    { reason: "mcp.session", selectSessionId: "background-chat", projectPath: "/another-project" },
+    { reason: "mcp.prompt", selectSessionId: "background-chat" },
+    { reason: "plugin.prompt" },
+  ]);
 });
 
 test("the reviewed catalog never includes picker or secret-write channels", () => {

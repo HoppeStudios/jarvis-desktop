@@ -598,9 +598,11 @@ async fn acquire_rpc_slot(
             "host RPC capacity is exhausted; bounded queue is full ({depth} queued)"
         ));
     }
-    let acquired =
-        tokio::time::timeout(Duration::from_millis(RPC_QUEUE_WAIT_MS), slots.clone().acquire_owned())
-            .await;
+    let acquired = tokio::time::timeout(
+        Duration::from_millis(RPC_QUEUE_WAIT_MS),
+        slots.clone().acquire_owned(),
+    )
+    .await;
     queued.fetch_sub(1, Ordering::Relaxed);
     match acquired {
         Ok(Ok(permit)) => Ok(permit),
@@ -11601,7 +11603,8 @@ mod rpc_admission_tests {
 
         let waiter_slots = slots.clone();
         let waiter_queued = queued.clone();
-        let waiter = tokio::spawn(async move { acquire_rpc_slot(&waiter_slots, &waiter_queued).await });
+        let waiter =
+            tokio::spawn(async move { acquire_rpc_slot(&waiter_slots, &waiter_queued).await });
         // The waiter is queued, not rejected: the depth counter proves it.
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(queued.load(Ordering::Relaxed), 1);
@@ -11620,7 +11623,9 @@ mod rpc_admission_tests {
         let mut waiters = Vec::new();
         for _ in 0..MAX_QUEUED_RPC {
             let (slots, queued) = (slots.clone(), queued.clone());
-            waiters.push(tokio::spawn(async move { acquire_rpc_slot(&slots, &queued).await }));
+            waiters.push(tokio::spawn(async move {
+                acquire_rpc_slot(&slots, &queued).await
+            }));
         }
         // Let the queued tasks register their depth before the overflow check.
         tokio::time::sleep(Duration::from_millis(100)).await;
