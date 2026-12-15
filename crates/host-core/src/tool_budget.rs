@@ -44,22 +44,30 @@ impl ToolClass {
 #[derive(Debug)]
 pub enum AdmissionError {
     QueueFull { queue_depth: usize },
-    QueueWaitTimeout,
+    QueueWaitTimeout { reason: &'static str },
 }
 
 impl AdmissionError {
     pub fn code(&self) -> &'static str {
         match self {
-            Self::QueueFull { .. } | Self::QueueWaitTimeout => "HOST_OVERLOADED",
+            Self::QueueFull { .. } | Self::QueueWaitTimeout { .. } => "HOST_OVERLOADED",
         }
     }
-
+    /// What the queued call was still waiting for when it failed, for logs.
+    pub fn wait_reason(&self) -> &'static str {
+        match self {
+            Self::QueueFull { .. } => "queue_full",
+            Self::QueueWaitTimeout { reason } => reason,
+        }
+    }
     pub fn message(&self) -> String {
         match self {
             Self::QueueFull { queue_depth } => format!(
                 "host tool capacity is exhausted; bounded queue is full ({queue_depth} queued)"
             ),
-            Self::QueueWaitTimeout => "host tool capacity did not become available in time".into(),
+            Self::QueueWaitTimeout { reason } => format!(
+                "host tool capacity did not become available in time (still waiting for: {reason})"
+            ),
         }
     }
 }
@@ -622,7 +630,21 @@ impl ToolBudget {
         };
         match tokio::time::timeout(wait, ready.notified()).await {
             Ok(()) => Ok(guard.into_permit()),
-            Err(_) => Err(AdmissionError::QueueWaitTimeout),
+            Err(_) => {
+                // Report what the call was still waiting for, so a timeout is
+                // diagnosable instead of a bare capacity failure.
+                let reason = {
+                    let state = self.lock();
+                    state
+                        .waiting
+                        .iter()
+                        .find(|entry| {
+                            entry.id == guard.id.expect("waiting request has a queue id")
+                        })
+                        .map_or("capacity", |entry| entry.initial_wait_reason)
+                };
+                Err(AdmissionError::QueueWaitTimeout { reason })
+            }
         }
     }
 

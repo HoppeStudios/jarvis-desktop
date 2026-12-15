@@ -2,7 +2,8 @@ import { appendLocalFileReferenceContext } from "@pi-desktop/shared";
 import { buildJobTools } from "./background-job-tools.js";
 import {
   MAX_MUTATION_RECOVERY_FAILURES, BASH_PATCH_FAILURE_KEY,
-  RECOVERABLE_MUTATION_ERROR_CODES, mutationFailureKey, isPatchCommand,
+  RECOVERABLE_MUTATION_ERROR_CODES, HOST_CAPACITY_MUTATION_ERROR_CODES,
+  mutationFailureKey, isPatchCommand,
   mutationTerminationAdvice, mutationTerminationMessage,
 } from "./mutation-recovery.js";
 import { DESKTOP_AGENT_IDENTITY } from "./agent-identity.js";
@@ -4090,11 +4091,18 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
           failedToolExecution &&
           isPatchCommand(recordParams?.command);
         const mutationOwner = delegate?.owner;
-        const targetKey = failedEditPath
-          ? mutationPath
-          : failedPatchCommand
-            ? BASH_PATCH_FAILURE_KEY
-            : undefined;
+        // A host capacity admission failure is not an edit mistake: never let
+        // it strike the blind-retry budget that would stop the whole turn.
+        const hostCapacityFailure =
+          typeof result.errorCode === "string" &&
+          HOST_CAPACITY_MUTATION_ERROR_CODES.has(result.errorCode);
+        const targetKey =
+          !hostCapacityFailure &&
+          (failedEditPath
+            ? mutationPath
+            : failedPatchCommand
+              ? BASH_PATCH_FAILURE_KEY
+              : undefined);
         const failureKey = targetKey
           ? `${mutationOwner ?? "parent"}\0${targetKey}`
           : undefined;
