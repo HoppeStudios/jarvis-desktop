@@ -5,6 +5,7 @@ import { Badge, Button, SettingsToggle } from "../../../components/ui";
 import { SettingsCard, SettingsRow } from "../primitives";
 import { useAppStore } from "../../../stores/app-store";
 import { liveVoiceApi } from "../../voice/live/live-voice-api";
+import { JarvisPhoneSettings } from "./JarvisPhoneSettings";
 
 export function JarvisSettings({ t, settings, saveSettings, activeCallId }: {
   t: TFunction;
@@ -47,5 +48,6 @@ export function JarvisSettings({ t, settings, saveSettings, activeCallId }: {
     <SettingsRow title={t("liveVoice.jarvis.execution")} description={t("liveVoice.jarvis.effort")}>
       <span>GPT-6.1 Sol</span><Badge tone="success">Fast</Badge>
     </SettingsRow>
+    {window.piDesktop?.platform === "win32" && <JarvisPhoneSettings t={t} />}
   </SettingsCard>;
 }

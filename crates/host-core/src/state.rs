@@ -52,6 +52,9 @@ pub struct AppState {
     pub handshook: bool,
     /// Main-created automatic coordinators; never reconstructed by title.
     pub(crate) jarvis_cleanup_owners: HashMap<String, (String, String)>,
+    /// Native invitations are ephemeral; restart never restores End authority.
+    pub(crate) jarvis_invitation: crate::jarvis::invitation::Coordinator,
+    pub(crate) jarvis_native: crate::jarvis::native_runtime::Runtime,
     pub shutting_down: bool,
     /// session_id -> toolName grants
     pub session_grants: HashMap<String, Vec<String>>,
@@ -181,6 +184,8 @@ impl AppState {
             started_at: Instant::now(),
             handshook: false,
             jarvis_cleanup_owners: HashMap::new(),
+            jarvis_invitation: crate::jarvis::invitation::Coordinator::default(),
+            jarvis_native: crate::jarvis::native_runtime::Runtime::default(),
             shutting_down: false,
             session_grants: HashMap::new(),
             plugin_execs: HashMap::new(),
@@ -438,6 +443,7 @@ impl AppState {
 
     pub fn shutdown(&mut self) {
         self.shutting_down = true;
+        self.jarvis_native.shutdown();
         for sender in self.active_bash_cancellations.values() {
             let _ = sender.send(true);
         }

@@ -66,6 +66,11 @@ fresh voice worker uses GPT-6.1 Sol low/Fast; this does not replace the selected
 Live voice or account. Bounded accepted work/result context from this call helps
 resolve follow-ups without reading unrelated saved history. Existing custom
 workspace instructions remain intact when the versioned worker role is added.
+The [native Windows owner source candidate](native/README.md) now includes Rust
+coordination, existing-tray controls and a fixture-tested external closed-process
+migration. It is not installed; reviewed packaged-build preparation and an explicit
+idle deployment remain outstanding. The installed legacy listener is
+not silently switched by enabling Jarvis.
 
 The [Pi wake listener](wake/README.md) has its own guarded installer and retains
 the existing Startup registration. Installing the desktop alone does not switch

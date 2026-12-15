@@ -1,4 +1,5 @@
 /** Public, secret-free contracts for the app-owned real-time voice feature. */
+import type { LiveVirtualInput } from "../live-input.js";
 export type SessionCleanupRequest = {
   requestId: string;
   sessionId: string;
@@ -18,6 +19,8 @@ export type LiveCallInput = { kind: "virtual-cable"; label: string };
 export type LiveAutomationControl = {
   requestId: string;
   action: "start" | "toggle" | "wake" | "new-chat" | "end";
+  /** Authenticated phone start only; exact virtual endpoint, not a global preference. */
+  input?: LiveVirtualInput;
   /** Ordered desired-state commands from one persistent wake listener. */
   intentId?: string;
   intentSequence?: number;
@@ -29,20 +32,18 @@ export type LiveAutomationControl = {
   initialMuted?: boolean;
   /** Fixed presence invitation after a verified connection; never arbitrary speech. */
   presenceGreeting?: boolean;
-  /** Automatic invitation deadline, 5–60 seconds after verified playback receipt. */
+  /** Automatic invitation deadline, 5â€“60 seconds after verified playback receipt. */
   presenceTimeoutSeconds?: number;
   expectedCallId?: string;
   /** Cancel only the start request belonging to this same intent owner. */
   expectedRequestId?: string;
-  /** Call-local capture selection; never changes the saved default. */
-  input?: LiveCallInput;
   /** Timeout of a verified automatic invitation, not manual End. */
   cleanupUnanswered?: boolean;
 };
 export type LiveAutomationRequest = {
   requestId: string;
-  input?: LiveCallInput;
   action: "start" | "cancel";
+  input?: LiveVirtualInput;
   workSessionId?: string;
   initialMuted?: boolean;
   presenceGreeting?: boolean;

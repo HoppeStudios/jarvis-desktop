@@ -1,4 +1,5 @@
 import type { LiveAutomationControl, LiveAutomationRequest, LiveAutomationResponse, LiveAutomationResult, LiveStatus } from "@pi-desktop/shared";
+import { isLiveVirtualInput } from "@pi-desktop/shared";
 import type { LiveOwner } from "./call-service-internals";
 import { ownerKey } from "./call-service-internals";
 
@@ -20,6 +21,7 @@ export function parseAutomationControl(raw: unknown): LiveAutomationControl {
     !uuid(v.requestId) || !["start", "toggle", "wake", "new-chat", "end"].includes(String(v.action)) ||
     ((v.intentId !== undefined || v.intentSequence !== undefined) && (!uuid(v.intentId) || !Number.isSafeInteger(v.intentSequence) || Number(v.intentSequence) < 1)) ||
     (v.workSessionId !== undefined && (typeof v.workSessionId !== "string" || !v.workSessionId.trim() || v.workSessionId.length > 256)) ||
+    (v.input !== undefined && !isLiveVirtualInput(v.input)) ||
     (v.initialMuted !== undefined && typeof v.initialMuted !== "boolean") ||
     (v.presenceGreeting !== undefined && typeof v.presenceGreeting !== "boolean") ||
     (v.presenceTimeoutSeconds !== undefined && (typeof v.presenceTimeoutSeconds !== "number" || !Number.isFinite(v.presenceTimeoutSeconds) || v.presenceTimeoutSeconds < 5 || v.presenceTimeoutSeconds > 60 || v.presenceGreeting !== true || v.freshCoordinator !== true)) ||
@@ -70,7 +72,7 @@ export class LiveVoiceAutomation {
   private readonly started = new Map<string, { callId: string; intentId?: string; owner: LiveOwner }>();
   private invitation: { callId: string; sessionId: string; owner: LiveOwner; expiresAt: number } | null = null;
   private decisions: Promise<unknown> = Promise.resolve();
-  private readonly requests = new Map<string, { fingerprint: string; promise: Promise<LiveAutomationResult> }>();
+  private readonly requests = new Map<string, { fingerprint: string; promise: Promise<LiveAutomationResult>; callId?: string }>();
   private readonly intents = new Map<string, number>();
   private readonly deps: AutomationDependencies;
   constructor(deps: AutomationDependencies) { this.deps = deps; }
@@ -284,6 +286,8 @@ export class LiveVoiceAutomation {
       const call = status.call;
       if (!call || call.callId !== response.callId || call.phase !== "connected") pending.reject(fail("LIVE_STALE_CALL"));
       else {
+        const tracked = this.requests.get(response.requestId);
+        if (tracked) tracked.callId = call.callId;
         const evidence = response.greetingEvidence;
         if (pending.coordinatorSessionId && pending.request.presenceGreeting && response.greetingPlayed &&
             evidence && evidenceFlags.filter(key => key !== "playbackActive").every(key => evidence[key as keyof typeof evidence] === true) &&

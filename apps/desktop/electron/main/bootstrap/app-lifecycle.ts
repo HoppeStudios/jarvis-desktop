@@ -22,6 +22,10 @@ import { installApplicationMenu } from "../application-menu";
 import { isWindowFullScreen, setWindowFullScreen } from "../window-fullscreen";
 import { planMaximizeToggle, windowedRestoreBounds } from "../window-maximize";
 import { createTraySessions } from "../tray-sessions";
+import { nativeJarvisMenu } from "../jarvis/native-tray";
+import { nativeJarvis } from "../jarvis/native-service";
+import { onConfirmedQuit } from "./confirmed-quit";
+import { showJarvisSettings } from "../jarvis/settings-navigation";
 import { createWindow, type WindowLifecycleState } from "./window";
 import { windowToggleAction } from "./window-visibility";
 import type { BrowserHost } from "../browser-host";
@@ -124,6 +128,7 @@ export function createApplicationLifecycle({
   });
   let trayActivationGeneration = 0;
   let trayIconSizePx = 0;
+  onConfirmedQuit(nativeJarvis.subscribe(() => updateTrayMenu()));
 
   function applyDevelopmentBranding() {
     if (process.platform !== "darwin" || !isDevelopmentBuild || !app.dock) return;
@@ -232,6 +237,15 @@ export function createApplicationLifecycle({
     restoreMainWindow();
   }
 
+  async function openJarvisSettingsFromTray() {
+    const generation = ++trayActivationGeneration;
+    await ensureWindow();
+    const window = state.mainWindow;
+    if (!window || window.isDestroyed() || !(await waitForMenuRenderer(window))) return;
+    if (generation !== trayActivationGeneration || window !== state.mainWindow || state.quitting) return;
+    showJarvisSettings(window);
+  }
+
   function updateTrayMenu(locale = appearanceState.updaterLocale || app.getLocale()) {
     if (!state.tray) return;
     const catalog = catalogs[resolveLocale(locale)];
@@ -239,6 +253,17 @@ export function createApplicationLifecycle({
     const template: MenuItemConstructorOptions[] = [
       { label: labels.open, click: restoreMainWindow },
     ];
+    if (process.platform === "win32") template.push({
+      label: catalog.jarvisPhone.traySettings,
+      enabled: !state.quitting,
+      click: () => { void openJarvisSettingsFromTray().catch(() => {
+        logger.app("diagnostics", "warn", "Jarvis settings navigation unavailable");
+      }); },
+    });
+    if (process.platform === "win32") {
+      template.push(...nativeJarvisMenu(nativeJarvis.current(), catalog.jarvisPhone, state.quitting,
+        () => logger.app("diagnostics", "warn", "Native Jarvis tray command unavailable")));
+    }
     for (const group of traySessions.getGroups()) {
       template.push({ type: "separator" }, { label: labels[group.kind], enabled: false });
       for (const session of group.sessions) {

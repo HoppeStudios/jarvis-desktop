@@ -1,4 +1,7 @@
+import { jarvisPhoneEnglish } from "../../jarvis-phone.js";
+
 export const en = {
+  jarvisPhone: jarvisPhoneEnglish,
   worktree: {
     menu: { group: "Git" },
     newIsolatedSession: "New isolated session",

@@ -1,6 +1,7 @@
 import { en, type EnglishCatalog } from "../en/index.js";
 
 export const zhCN = {
+  jarvisPhone: en.jarvisPhone,
   worktree: {
     menu: { group: "Git" },
     newIsolatedSession: "新建隔离会话",

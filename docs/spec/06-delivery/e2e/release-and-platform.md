@@ -1420,3 +1420,53 @@ Use synthetic Darwin x64/arm64 uname responses through production SSH bootstrap,
   changes and malformed images. Native NSIS packaging is a separate acceptance
   check; no live application reinstall is required.
 - **Specs linked:** `06-release-runbook.md`, Windows runtime machine-code integrity.
+
+## E2E-JARVIS-reviewed-external-deployment
+
+- **Spec**: `../reviewed-desktop-deployment.md`.
+- **Preconditions**: Reviewed independent manifests, the existing provisioned
+  runtimes, current-user Windows Scheduler, and isolated scratch fixture files.
+- **Steps**: Exercise active/unknown refusal, closed replacement, changed hashes,
+  exact-plan interruption/resume, fresh main/Host/endpoint/nativeWake health,
+  duplicate/replay refusal, expiration, argument preservation and cooperative
+  cancellation. Schedule a harmless waiting native runner, verify it is owned by
+  the scheduler rather than Desktop, cancel it, then unregister only after exit.
+- **Expected**: No existing agent/call is interrupted. Unknown state never
+  authorizes replacement. Normal installed EXE launch is denied during mutation.
+  Only recognized exact-plan partial bytes recover; unrelated/private files are
+  preserved. Failed stages stop subsequent steps. No elevation, force-kill,
+  trigger or periodic maintenance schedule is introduced. Scheduler completion
+  and same version labels alone never establish deployment acceptance.
+- **Automation**: From `integrations/jarvis/deployment`, run provisioned Python
+  `-W error::ResourceWarning -m unittest test_desktop_package test_external_runner
+  test_desktop_health test_native_runner -v`. Real Windows copied-EXE loader locks
+  and compiled fixture process argument/parent checks execute; health responses
+  are synthetic. Native scheduler smoke uses real current-user tasks.
+- **Manual/installed gate**: After a genuinely closed window, independently review
+  phone inventory before Apply, confirm installed package hashes/new process
+  generation/native owner/single Startup identity and preserved pairing/runtime,
+  then exercise actual physical-phone Pi connection/reconnect/End. Do not report
+  this installed/physical gate as passed from fixture tests.
+
+
+### E2E-JARVIS coordinator console interruption regression
+
+Compile the production runner as Windows GUI subsystem and confirm its PE header.
+Launch it from a new isolated, hidden fixture console, then send CTRL_C only to
+that fixture's console. The fixture launcher exits with STATUS_CONTROL_C_EXIT,
+while the GUI runner remains alive/waiting. Cooperative Cancel then settles it.
+No real Desktop, Host, bridge, user console or microphone is targeted. Scheduler
+Status must call a non-running task with an old waiting/running receipt
+interrupted, not claim continued waiting. A recovered task is a new reviewed job;
+old receipts remain intact and mutation stages are never replayed implicitly.
+
+
+### E2E-JARVIS scheduler interpreter wiring regression
+
+Run `test_task_controller` against the actual PowerShell script with scheduler
+operations mocked. The Python branch must name the pinned interpreter as Execute
+and pass the script/--job/--reviewed-sha256 as arguments; it must never launch a
+`.py` association or Open With. Native GUI argv and stale interrupted status must
+remain correct. A separate harmless real scheduler fixture validates pythonw
+runtime/profile inheritance before preparing a deployment job. No production
+application, microphone or unrelated observer is stopped by these fixtures.

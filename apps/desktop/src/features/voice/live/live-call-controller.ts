@@ -6,12 +6,14 @@ import {
   LIVE_PLAYBACK_SIGNAL_RMS_THRESHOLD,
 } from "@pi-desktop/voice-runtime/live";
 import type {
+  LiveVirtualInput,
   LiveCallView,
   LiveCallInput,
   LiveControlEvent,
   LiveStatus,
   LiveTranscriptSegment,
 } from "@pi-desktop/shared";
+import { isLiveVirtualInput } from "@pi-desktop/shared";
 import { api } from "../../../lib/api";
 import { useAppStore } from "../../../stores/app-store";
 import { liveVoiceApi, liveError } from "./live-voice-api";
@@ -910,7 +912,18 @@ export function getLiveCallController(): LiveCallController {
   return controller;
 }
 
-function requestMicrophone(deviceId: string | null): Promise<MediaStream> {
+async function requestMicrophone(deviceId: string | null, input?: LiveVirtualInput, signal?: AbortSignal): Promise<MediaStream> {
+  if (input) {
+    if (!isLiveVirtualInput(input) || !navigator.mediaDevices?.enumerateDevices) throw liveError("LIVE_MICROPHONE_UNAVAILABLE");
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    if (signal?.aborted) throw liveError("LIVE_STALE_CALL");
+    // Do not acquire a physical microphone to discover labels or use default/communications aliases.
+    const matches = devices.filter(device => device.kind === "audioinput" && device.label === input.label &&
+      device.deviceId && !["default", "communications"].includes(device.deviceId));
+    if (matches.length !== 1) throw liveError("LIVE_MICROPHONE_UNAVAILABLE");
+    deviceId = matches[0]!.deviceId;
+  }
+  if (signal?.aborted) throw liveError("LIVE_STALE_CALL");
   if (!navigator.mediaDevices?.getUserMedia) return Promise.reject(liveError("LIVE_MEDIA_UNSUPPORTED"));
   return navigator.mediaDevices.getUserMedia({
     audio: {

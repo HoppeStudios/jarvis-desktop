@@ -5,6 +5,7 @@ import type { LiveCallService as LiveCallServiceImpl, LiveOwner } from "../live-
 import { liveOwnerFromInvoke, liveOwnerFromWebContents, liveOwnerFrame } from "../live-voice/owner";
 import { LiveVoiceAutomation } from "../live-voice/automation";
 import type { IpcRegistrar } from "./types";
+import { showJarvisSettings } from "../jarvis/settings-navigation";
 import type { LiveVoiceWidget } from "../live-voice/widget-window";
 import type { LiveVoiceWidgetSize } from "../live-voice/widget-geometry";
 
@@ -24,11 +25,12 @@ export function registerLiveVoiceIpc(input: {
   createCoordinator?: () => Promise<string>;
   readCompletedResult?: (source: { sessionId: string; turnId: string }) => Promise<string>;
   captureStatus?: () => unknown;
+  nativeStatus?: () => unknown;
   coordinatorCleanup?: JarvisCoordinatorCleanup;
   cleanupProbe?: RendererCleanupProbe;
   composerDraftStatus?: () => Promise<ComposerDraftStatus>;
   completeComposerDraftStatus?: (owner: LiveOwner, raw: unknown) => { accepted: boolean };
-}): void {
+}): LiveVoiceAutomation {
   const { registrar, service, getMainWindow, widget } = input;
   const owner = (event: IpcMainInvokeEvent): LiveOwner => {
     registrar.assertMainWindowSender(event);
@@ -54,20 +56,9 @@ export function registerLiveVoiceIpc(input: {
   registrar.handleWithEvent(IPC.invoke.appComposerDraftStatusResponse, async (event, raw) =>
     input.completeComposerDraftStatus?.(owner(event), raw) ?? { accepted: false });
   registrar.handle(IPC.invoke.liveVoiceAutomationStatus, async () => ({...await automation.status(),
-    ...(input.captureStatus ? {queueCapture:input.captureStatus()} : {})}));
-  registrar.handle(IPC.invoke.jarvisSettingsOpen, async () => {
-    const window = getMainWindow();
-    if (!window || window.isDestroyed()) throw Object.assign(new Error("Live owner unavailable"), { errorCode: "LIVE_INVALID_OWNER" });
-    const identity = liveOwnerFromWebContents(window, window.webContents);
-    if (!identity) throw Object.assign(new Error("Live owner unavailable"), { errorCode: "LIVE_INVALID_OWNER" });
-    const frame = liveOwnerFrame(window, identity);
-    if (!frame) throw Object.assign(new Error("Live owner unavailable"), { errorCode: "LIVE_INVALID_OWNER" });
-    // Reveal a hidden tray window without the widget's foreground handover.
-    // Delivery still does not prove the settings page finished rendering.
-    frame.send(IPC.event.liveVoiceWidgetAction, { action: "settings" });
-    window.showInactive();
-    return { dispatched: true, visible: window.isVisible() };
-  });
+    ...(input.captureStatus ? {queueCapture:input.captureStatus()} : {}),
+    ...(input.nativeStatus ? {nativeWake:input.nativeStatus()} : {})}));
+  registrar.handle(IPC.invoke.jarvisSettingsOpen, async () => showJarvisSettings(getMainWindow()));
   registrar.handle(IPC.invoke.liveVoiceAutomationControl, raw => automation.control(raw));
   registrar.handleWithEvent(IPC.invoke.liveVoiceAutomationComplete, (event, raw) => automation.complete(owner(event), raw));
 
@@ -152,6 +143,7 @@ export function registerLiveVoiceIpc(input: {
     widget.setOwnerState(parseWidgetOwnerState(raw));
     return { ok: true };
   });
+  return automation;
 }
 
 export function parseWorkOperationControl(raw: unknown): { callId: string; operationId: string } {

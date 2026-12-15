@@ -2927,6 +2927,30 @@ async fn handle_request(
         }
 
         "session.configure" => session_configuration::configure(&state, &tx, params).await,
+        "jarvis.phone.control" => {
+            let command: crate::jarvis::phone::Command = serde_json::from_value(params)
+                .map_err(|_| rpc_err(1002, "invalid phone command", "INVALID_PARAMS"))?;
+            crate::jarvis::phone::installed(command)
+                .await
+                .map_err(|code| rpc_err(1002, code, code))
+        }
+        "jarvis.native.control" => {
+            let operation: crate::jarvis::native_runtime::Operation =
+                serde_json::from_value(params)
+                    .map_err(|_| rpc_err(1002, "invalid native command", "INVALID_PARAMS"))?;
+            let mut st = state.lock().await;
+            crate::jarvis::native_runtime::handle(&mut st, operation)
+                .map_err(|code| rpc_err(1002, code, code))
+        }
+        "jarvis.invitation.transition" => {
+            // Private stdio-only coordination. Not exposed by renderer/plugin/MCP routing.
+            let operation: crate::jarvis::invitation::Operation = serde_json::from_value(params)
+                .map_err(|_| rpc_err(1002, "invalid invitation parameters", "INVALID_PARAMS"))?;
+            let mut st = state.lock().await;
+            st.jarvis_invitation
+                .apply(operation)
+                .map_err(|message| rpc_err(1002, message, "INVALID_PARAMS"))
+        }
         "jarvis.coordinator.arm" | "jarvis.coordinator.deleteEmpty" => {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]

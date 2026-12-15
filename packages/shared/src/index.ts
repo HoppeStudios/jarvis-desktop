@@ -1,3 +1,4 @@
+export * from "./jarvis-phone.js";
 export * from "./activation.js";
 export * from "./protocol.js";
 export * from "./lan-webui.js";
@@ -94,4 +95,5 @@ export * from "./session-todos.js";
 export * from "./tool-call-lineage.js";
 export * from "./event-usage.js";
 export * from "./storage.js";
+export * from "./live-input.js";
 export { appendLocalFileReferenceContext } from "./local-file-references.js";

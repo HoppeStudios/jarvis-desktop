@@ -4,6 +4,7 @@ $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'listener-identity.ps1')
 $source=Split-Path $PSScriptRoot -Parent
 $root=[IO.Path]::GetFullPath($RootPath)
+if((Test-Path -LiteralPath (Join-Path $root 'native-owner.json')) -or (Test-Path -LiteralPath (Join-Path $root 'native-migration.json'))){throw 'Native migration owns this installation. Legacy startup/install is refused; no fallback is permitted.'}
 if(-not (Test-Path -LiteralPath (Join-Path $root 'settings.json')) -or -not (Test-Path -LiteralPath (Join-Path $root 'Inbox\cli.mjs'))){throw 'Install the existing shared Jarvis queue and settings first. This installer never creates a second queue.'}
 . (Join-Path $PSScriptRoot 'powershell.ps1')
 $hostPath=Get-JarvisPowerShell -SettingsPath (Join-Path $root 'settings.json')
