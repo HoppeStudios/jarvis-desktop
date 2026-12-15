@@ -18,7 +18,7 @@ test("Jarvis preserves the selected model while retaining effort, account and pe
 });
 
 test("Jarvis does not replace Qwen or Astra during creation or model changes",()=>{
- for(const [providerId,modelId] of [["local-basalt","Qwen4-35B-A3B"],["openai-account","gpt-6.2-astra"]]) {
+ for(const [providerId,modelId] of [["local-basalt","Qwen4-35B-A3B-Unbound"],["openai-account","gpt-6.2-astra"]]) {
   for(const creating of [true,false]) {
    const selected={mode:"agent",providerId,modelId,thinkingLevel:"high",permissionMode:"ask"};
    const actual=jarvisSessionPolicy(selected,{jarvisEnabled:true,defaultProviderId:"different-account"},creating);

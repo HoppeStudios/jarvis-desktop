@@ -91,7 +91,7 @@ test("the configuration IPC forwards Qwen and Astra selections with Jarvis enabl
     enrichSession: session => session,
     modeCatalog: { snapshotFor: async () => undefined },
   });
-  for (const [providerId, modelId] of [["basalt", "Qwen4-35B-A3B"], ["openai", "gpt-6.2-astra"]]) {
+  for (const [providerId, modelId] of [["basalt", "Qwen4-35B-A3B-Unbound"], ["openai", "gpt-6.2-astra"]]) {
     const result = await handlers.get(IPC.invoke.sessionConfigure)("local-session", {
       mode: "agent", providerId, modelId, thinkingLevel: "medium",
     });
