@@ -7,7 +7,7 @@ export const COMMAND_RPC_BUFFER_MS = 10_000;
  * Mirrors `TOOL_QUEUE_WAIT_MS` in
  * `crates/host-core/src/tool_budget.rs`.
  */
-export const TOOL_QUEUE_WAIT_MS = 30_000;
+export const TOOL_QUEUE_WAIT_MS = 60_000;
 /**
  * host-core's dispatch budget for `plugin_*` / `mcp_*` tools, which Electron
  * main executes. It outlasts every budget Electron enforces inside it: the

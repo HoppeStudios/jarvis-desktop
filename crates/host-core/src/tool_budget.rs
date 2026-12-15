@@ -19,7 +19,7 @@ pub const MAX_QUEUED_TOOLS: usize = 64;
 /// waits here after the permission gate and before it runs, so the transport
 /// deadline has to carry it too. Mirrored by `TOOL_QUEUE_WAIT_MS` in
 /// `packages/shared/src/rpc-timeouts.ts`.
-pub const TOOL_QUEUE_WAIT_MS: u64 = 30_000;
+pub const TOOL_QUEUE_WAIT_MS: u64 = 60_000;
 const QUEUE_WAIT: Duration = Duration::from_millis(TOOL_QUEUE_WAIT_MS);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

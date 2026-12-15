@@ -1,7 +1,7 @@
 import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 
-export const MAX_MUTATION_RECOVERY_FAILURES = 3;
+export const MAX_MUTATION_RECOVERY_FAILURES = 6;
 export const BASH_PATCH_FAILURE_KEY = "__bash_patch_command__";
 /**
  * Edit failures the line-anchored contract expects and already answers: each
