@@ -366,7 +366,7 @@ pub async fn serve(state: Arc<Mutex<AppState>>) -> Result<()> {
     // failure (window snapping, corner preference and scheduled dispatch all
     // tripped it at startup). The queue keeps the same protection while only
     // rejecting when it is genuinely full or the wait expires.
-    const MAX_IN_FLIGHT_RPC: usize = 32;
+    const MAX_IN_FLIGHT_RPC: usize = 64;
     let request_slots = Arc::new(Semaphore::new(MAX_IN_FLIGHT_RPC));
     let queued_requests = Arc::new(AtomicUsize::new(0));
     let mut request_tasks = tokio::task::JoinSet::new();
@@ -580,9 +580,9 @@ pub async fn serve(state: Arc<Mutex<AppState>>) -> Result<()> {
 
 /// Bound on requests waiting for an in-flight RPC slot. Mirrors the tool
 /// admission queue so a burst is absorbed instead of dropped.
-const MAX_QUEUED_RPC: usize = 64;
+const MAX_QUEUED_RPC: usize = 128;
 /// How long a queued request waits for a slot before `HOST_OVERLOADED`.
-const RPC_QUEUE_WAIT_MS: u64 = 30_000;
+const RPC_QUEUE_WAIT_MS: u64 = 60_000;
 
 /// Take an in-flight RPC slot, waiting behind a bounded queue instead of
 /// rejecting outright. Returns the owner error message when the queue is full
