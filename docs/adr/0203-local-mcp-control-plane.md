@@ -30,6 +30,13 @@ stripped, and a new IPC handler is never exposed automatically. Mutating
 project, session, and Agent calls reuse `pi-desktop/session/event/changed` with
 additive project and selection fields, while reads do not refresh the desktop.
 
+The local MCP operations `session/create`, `session/fork`, and `agent/prompt`
+refresh session presentation without selecting the target session or changing
+projects by default. Omitted `selectView` and `selectView: false` both keep the
+visible session unchanged. `selectView: true` opts into navigation for an
+explicit user request. Plugins continue to use their separate explicit open
+operation for navigation; a plugin write or prompt never selects a session.
+
 ## Consequences
 
 - A local Agent can open a project, create or inspect sessions, send prompts,
