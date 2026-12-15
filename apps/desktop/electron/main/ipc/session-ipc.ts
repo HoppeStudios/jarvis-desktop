@@ -266,6 +266,23 @@ export function registerSessionIpc({
       ].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))),
     };
   });
+/**
+ * A caller that names no model gets the desktop's chosen new-chat default rather
+ * than the legacy default provider. This mirrors the preference order the
+ * composer uses for new chats; automation and MCP callers have no draft to keep.
+ */
+function newChatModelBinding(
+  input: { providerId?: string; modelId?: string },
+  providers: readonly { id: string; enabled?: boolean }[],
+  defaults: { newChatModel?: { providerId: string; modelId: string } | null },
+): { providerId?: string; modelId?: string } {
+  if (input.providerId || input.modelId) return {};
+  const preferred = defaults.newChatModel;
+  if (!preferred?.providerId || !preferred.modelId) return {};
+  const provider = providers.find((item) => item.id === preferred.providerId);
+  if (!provider || provider.enabled === false) return {};
+  return { providerId: preferred.providerId, modelId: preferred.modelId };
+}
   handle(IPC.invoke.sessionCreate, async (input = {}) => {
     if (!host) throw new Error("host unavailable");
     if (!input || typeof input !== "object" || Array.isArray(input) ||
@@ -278,7 +295,12 @@ export function registerSessionIpc({
     const { providers, defaults } = await sessionCapabilityContext();
     const res = await currentHost.call<{ session?: (RuntimeSession & { id?: string }) | null }>(
       "session.create",
-      { ...jarvisSessionPolicy(input, defaults), mode, modeSnapshot },
+      {
+        ...jarvisSessionPolicy(input, defaults),
+        ...newChatModelBinding(input, providers, defaults),
+        mode,
+        modeSnapshot,
+      },
     );
     logger.app("session", "info", "session created", { sessionId: res.session?.id });
     if (!res.session) return res;

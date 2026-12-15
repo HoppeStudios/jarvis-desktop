@@ -64,6 +64,8 @@ export type SessionCapabilityDefaults = {
   jarvisEnabled?: boolean;
   defaultProviderId?: string;
   defaultModelId?: string;
+  /** The desktop's chosen new-chat default, preferred over the legacy default. */
+  newChatModel?: { providerId: string; modelId: string } | null;
 };
 
 export type ProviderCatalogRuntimeDependencies = {
@@ -447,6 +449,7 @@ export function createProviderCatalogRuntime({
         return {
           defaultProviderId: settings?.defaultProviderId,
           defaultModelId: settings?.defaultModelId,
+          newChatModel: settings?.newChatModel,
           jarvisEnabled: settings?.jarvisEnabled,
         };
       } catch {

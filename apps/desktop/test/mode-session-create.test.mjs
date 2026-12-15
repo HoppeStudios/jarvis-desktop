@@ -100,3 +100,38 @@ test("the configuration IPC forwards Qwen and Astra selections with Jarvis enabl
     assert.equal(result.session.providerId, providerId);
   }
 });
+
+test("a session created without a model inherits the chosen new-chat default", async () => {
+  const handlers = new Map();
+  const calls = [];
+  const providers = [
+    { id: "openai", models: [{ id: "gpt-6.2-sol" }] },
+    { id: "basalt", models: [{ id: "Qwen4-35B-A3B-Unbound" }] },
+    { id: "off", enabled: false, models: [{ id: "other" }] },
+  ];
+  const register = (defaults) => module.exports.registerSessionIpc({
+    registrar: { handle: (channel, handler) => handlers.set(channel, handler) },
+    getHost: () => ({ async call(method, input) { calls.push([method, input]); return { session: { id: "s" } }; } }),
+    getSidecar: () => null,
+    logger: { app() {} },
+    sessionCapabilityContext: async () => ({ providers, defaults }),
+    enrichSession: session => session,
+    modeCatalog: { snapshotFor: async () => undefined },
+  });
+  await register({
+    defaultProviderId: "openai", defaultModelId: "gpt-6.2-sol",
+    newChatModel: { providerId: "basalt", modelId: "Qwen4-35B-A3B-Unbound" },
+  });
+  await handlers.get(IPC.invoke.sessionCreate)({ title: "Automated" });
+  assert.equal(calls.at(-1)[1].providerId, "basalt");
+  assert.equal(calls.at(-1)[1].modelId, "Qwen4-35B-A3B-Unbound");
+
+  await handlers.get(IPC.invoke.sessionCreate)({ providerId: "openai", modelId: "gpt-6.2-sol" });
+  assert.equal(calls.at(-1)[1].providerId, "openai");
+  assert.equal(calls.at(-1)[1].modelId, "gpt-6.2-sol");
+
+  await register({ newChatModel: { providerId: "off", modelId: "other" } });
+  await handlers.get(IPC.invoke.sessionCreate)({});
+  assert.equal(calls.at(-1)[1].providerId, undefined);
+  assert.equal(calls.at(-1)[1].modelId, undefined);
+});
