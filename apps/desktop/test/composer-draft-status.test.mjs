@@ -19,7 +19,7 @@ test("inactive drafts, whitespace and attachment-only slots stay visible as coun
   assert.doesNotMatch(JSON.stringify(inspectComposerDrafts()), /PRIVATE|inactive|attachment/);
 });
 
-test("lazy live editors report content, focus/composition, absence and unreadability", () => {
+test("lazy live editors report content, active composition, absence and unreadability", () => {
   const releases = [
     registerLiveComposerDraft(() => ["empty"], () => "empty"),
     registerLiveComposerDraft(() => ["typed"], () => "nonempty"),

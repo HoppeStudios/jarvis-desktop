@@ -2936,8 +2936,9 @@ single-use random nonce through `composerDraftStatusRequest`; only the trusted
 main frame can answer `appComposerDraftStatusResponse` with that nonce and
 bounded counts: `cachedDrafts`, `liveDrafts`, `busyEditors`, `unknownEditors`,
 and boolean `pendingPrefill`. No draft text, IDs or attachment paths cross this
-channel. Counts include inactive cached drafts and unsaved DOM content; focus,
-composition, attachment preparation and pending prefills prevent an empty result.
+channel. Counts include inactive cached drafts and unsaved DOM content. Focus
+alone does not make an empty editor busy; active composition, attachment
+preparation and pending prefills still prevent an empty result.
 
 Main binds requests to the exact frame/URL and invalidates them on navigation,
 renderer loss or replacement. Timeouts, missing readers and malformed replies
