@@ -43,7 +43,7 @@ import {
   zhipuRequestCompat,
   type ThinkingLevel,
 } from "@pi-desktop/shared";
-import { ANTIGRAVITY_API, antigravityApi } from "./antigravity.js";
+import { ANTIGRAVITY_API, antigravityApi, type AntigravityTurnSettings } from "./antigravity.js";
 import { genericModelConfig } from "./model-capabilities.js";
 import { sessionAffinityCompat } from "./session-affinity.js";
 import type { ModelConfig } from "./thinking-level.js";
@@ -384,6 +384,8 @@ export function buildProviderModel(
       ...genericModelConfig(provider.modelId, binding.defaultBaseUrl),
       id: provider.modelId, name: catalogModel.name, api: binding.api, provider: provider.vendorKey?.trim() || provider.id,
       contextWindow: catalogModel.contextWindow, maxTokens: catalogModel.maxTokens,
+      reasoning: catalogModel.reasoning,
+      supportedThinkingLevels: catalogModel.supportedThinkingLevels,
     } as Model<Api>;
   }
   const endpoint = providerRequestTransport(provider).baseUrl ?? binding.defaultBaseUrl;
@@ -529,12 +531,14 @@ export function createAccountModels(
 export function createProviderModels(
   provider: RuntimeProviderConfig,
   model: Model<Api>,
-  operations?: Pick<Parameters<typeof createProvider>[0], "models" | "images" | "classifiers">,
+  operations?: Partial<Pick<Parameters<typeof createProvider>[0], "models" | "images" | "classifiers">> & {
+    antigravity?: AntigravityTurnSettings;
+  },
 ): Models {
   const binding = apiBindingForProviderModel(provider);
   if (binding.api === ANTIGRAVITY_API) {
     return createAccountModels({ ...provider, resolveAuth: undefined, baseUrl: binding.defaultBaseUrl }, {
-      models: [model], api: binding.adapter(),
+      models: [model], api: antigravityApi(operations?.antigravity),
     });
   }
   const resolveAuth = provider.resolveAuth;
@@ -544,7 +548,8 @@ export function createProviderModels(
       ? copilotRequestAuth(provider, model.api, await resolveAuth())
       : { apiKey: providerRequestKey(provider) },
   }, {
-    ...operations,
+    images: operations?.images,
+    classifiers: operations?.classifiers,
     models: [model, ...(operations?.models ?? [])],
     api: binding.adapter(),
   });

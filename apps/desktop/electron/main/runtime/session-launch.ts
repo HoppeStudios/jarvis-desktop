@@ -15,6 +15,8 @@ import {
   visionFromModelConfig,
 } from "@pi-desktop/agent-runtime";
 import {
+  ANTIGRAVITY_VENDOR,
+  antigravitySelection,
   type CommandShellCatalog,
   GEN_UI_DIRECTORY_NAME,
   imageGenerationBindings,
@@ -439,7 +441,7 @@ export function createSessionLaunchRuntime({
         errorCode: ErrorCodes.PROVIDER_SECRET_MISSING,
       });
     }
-    const modelId = isExtensionAgent
+    const requestedModelId = isExtensionAgent
       ? overrides.modelId ?? session.modelId
       : (provider.id === requestedProviderId
         ? overrides.modelId ?? session.modelId
@@ -449,6 +451,9 @@ export function createSessionLaunchRuntime({
         : undefined) ||
       provider.models?.[0]?.id ||
       provider.defaultModelId;
+    const antigravity = provider.vendorKey === ANTIGRAVITY_VENDOR && requestedModelId
+      ? antigravitySelection(provider.models ?? [], requestedModelId) : undefined;
+    const modelId = antigravity?.binding.id ?? requestedModelId;
     if (!modelId) {
       throw Object.assign(new Error("No model selected for provider"), {
         errorCode: ErrorCodes.MODEL_NOT_CONFIGURED,
@@ -519,7 +524,7 @@ export function createSessionLaunchRuntime({
     const thinkingLevel = clampThinkingLevel(
       thinkingCapabilities,
       normalizeThinkingLevel(
-        overrides.thinkingLevel ??
+        antigravity?.legacyLevel ?? overrides.thinkingLevel ??
           (provider.id === requestedProviderId ? session.thinkingLevel : undefined) ??
           storedModel?.defaultThinkingLevel,
       ),

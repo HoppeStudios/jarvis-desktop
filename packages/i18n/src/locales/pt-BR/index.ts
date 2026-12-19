@@ -2191,7 +2191,7 @@ export const ptBR = {
     modelCatalogUpdated: "Catálogo de modelos atualizado",
     modelCatalogUpdateFailed: "Não foi possível atualizar o catálogo de modelos",
     modelsFetchHint: "Buscando modelos disponíveis do provedor…",
-    antigravityAccount: "Usa sua conta agy e os conectores MCP ativos. No modo de planejamento, solicitações de permissões adicionais são recusadas.",
+    antigravityAccount: "Usa sua conta agy e os conectores MCP ativos. No modo Agente, Permitir tudo pode aprovar solicitações de somente leitura uma única vez. As proteções do Antigravity continuam ativas.",
     subscriptionRemaining: "Cota restante",
     subscriptionWeekly: "Semanal",
     subscriptionFiveHour: "5 horas",

@@ -4,6 +4,7 @@ import {
   type ProviderStreams,
   type TranscriptContext,
 } from "@earendil-works/pi-ai";
+import type { SessionThinkingLevel } from "@pi-desktop/shared";
 import { isRecord, usageToPi } from "./agent-messages.js";
 import { AntigravityError, runAntigravity } from "./antigravity-acp.js";
 import type { RuntimePrompt } from "./runtime.js";
@@ -47,7 +48,12 @@ function tokenCount(value: unknown): number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
 }
 
-const stream: ProviderStreams["stream"] = (model, context, options) => {
+export type AntigravityTurnSettings = {
+  thinkingLevel: () => SessionThinkingLevel;
+  approveRead: () => Promise<boolean>;
+};
+
+function stream(settings: AntigravityTurnSettings | undefined, ...[model, context, options]: Parameters<ProviderStreams["stream"]>) {
   const events = createAssistantMessageEventStream();
   const message: AssistantMessage = {
     role: "assistant", provider: model.provider, model: model.id, api: model.api,
@@ -63,6 +69,8 @@ const stream: ProviderStreams["stream"] = (model, context, options) => {
       events.push({ type: "start", partial: message });
       const result = await runAntigravity({
         modelId: model.id, signal, prompt,
+        thinkingLevel: model.reasoning ? settings?.thinkingLevel() : undefined,
+        approveRead: settings?.approveRead,
         onText(delta) {
           if (!message.content.length) {
             message.content.push(block);
@@ -103,6 +111,9 @@ const stream: ProviderStreams["stream"] = (model, context, options) => {
     }
   })();
   return events;
-};
+}
 
-export const antigravityApi = (): ProviderStreams => ({ stream, streamSimple: stream });
+export function antigravityApi(settings?: AntigravityTurnSettings): ProviderStreams {
+  const adapter: ProviderStreams["stream"] = (...args) => stream(settings, ...args);
+  return { stream: adapter, streamSimple: adapter };
+}

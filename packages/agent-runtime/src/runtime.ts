@@ -2218,7 +2218,26 @@ export class DesktopAgentRuntime {
     this.rebuildToolCatalog();
     const model = buildProviderModel(this.provider);
     this.model = model;
-    const models = createProviderModels(this.provider, model);
+    const models = createProviderModels(this.provider, model, model.api === ANTIGRAVITY_API ? {
+      antigravity: {
+        thinkingLevel: () => this.thinkingLevel,
+        approveRead: async () => {
+          const turnId = this.turnId;
+          if (!turnId || this.runCancelled || this.mode !== "agent" || this.remoteWorkspace || !this.allowEverythingPermission) {
+            return false;
+          }
+          const { decision, effectivePermissionMode } = await this.host.call<{
+            decision?: string; effectivePermissionMode?: PermissionMode;
+          }>("permissions.evaluate", {
+            sessionId: this.sessionId, turnId, toolName: "AntigravityConnector", declaredRisk: "high",
+          });
+          // Host-core owns the live permission and per-turn ceiling. Neither
+          // a stale runtime flag nor a policy response from an old host grants it.
+          return decision === "allow-once" && effectivePermissionMode === "allow-everything" &&
+            turnId === this.turnId && !this.runCancelled && this.mode === "agent" && this.allowEverythingPermission;
+        },
+      },
+    } : undefined);
     this.models = models;
     const runtimeApiKey = providerRequestKey(this.provider);
 

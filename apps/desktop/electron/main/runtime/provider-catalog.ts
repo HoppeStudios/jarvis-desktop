@@ -1,4 +1,7 @@
 import {
+  ANTIGRAVITY_VENDOR,
+  antigravitySelection,
+  groupAntigravityModels,
   ErrorCodes as SharedErrorCodes,
   SESSION_THINKING_LEVELS,
   defaultCommandShellForPlatform,
@@ -78,12 +81,14 @@ export function createProviderCatalogRuntime({
   modelsDevCatalog,
 }: ProviderCatalogRuntimeDependencies) {
   const bindingForModel = (
-    provider: Pick<RuntimeProvider, "models">,
+    provider: Pick<RuntimeProvider, "models" | "vendorKey">,
     modelId: string,
-  ): ModelBinding | undefined =>
-    provider.models?.find((binding) =>
-      binding.id.trim().toLowerCase() === modelId.trim().toLowerCase(),
-    );
+  ): ModelBinding | undefined => {
+    if (provider.vendorKey === ANTIGRAVITY_VENDOR) {
+      return antigravitySelection(provider.models ?? [], modelId)?.binding;
+    }
+    return provider.models?.find((binding) => binding.id.trim().toLowerCase() === modelId.trim().toLowerCase());
+  };
 
   const modelsDevModelFor = (provider: RuntimeProvider, modelId: string) =>
     modelsDevCatalog.findModel({
@@ -135,7 +140,9 @@ export function createProviderCatalogRuntime({
       catalogConfig,
       bindingForModel(provider, modelId),
     );
-    const models = provider.models?.map((binding) => {
+    const configuredModels = provider.vendorKey === ANTIGRAVITY_VENDOR
+      ? groupAntigravityModels(provider.models ?? []) : provider.models;
+    const models = configuredModels?.map((binding) => {
       const catalogConfig = catalogModelConfigFor(modelsDevCatalog, {
         providerId: provider.id, vendorKey: provider.vendorKey, baseUrl: provider.baseUrl, modelId: binding.id,
       });

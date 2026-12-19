@@ -5209,6 +5209,7 @@ async fn handle_request(
                 });
             Ok(json!({
                 "decision": decision,
+                "effectivePermissionMode": effective_pm,
                 "risk": PermissionManager::tool_risk_with_declared(tool_name, declared_risk),
                 "externalPathPermission": external_path_permission
             }))

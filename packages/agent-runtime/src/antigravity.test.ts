@@ -5,7 +5,7 @@ import { delimiter, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usageToPi } from "./agent-messages.js";
-import { antigravityExecutable } from "./antigravity-acp.js";
+import { antigravityExecutable, runAntigravity } from "./antigravity-acp.js";
 import { completeOneShot } from "./one-shot-complete.js";
 import { buildProviderModel, createProviderModels } from "./provider-binding.js";
 import { DesktopAgentRuntime, type RuntimeProviderConfig } from "./runtime.js";
@@ -36,10 +36,18 @@ const open = (signal?: AbortSignal) => createProviderModels(provider, model).str
 }, { signal, apiKey: "private-option" });
 
 type Frame = { id?: number; method?: string; params?: unknown; result?: unknown; error?: unknown };
-function server(onPrompt?: (child: ReturnType<typeof processFixture>, id: number) => void) {
+function server(onPrompt?: (child: ReturnType<typeof processFixture>, id: number) => void,
+  catalog?: { id: string; levels: string[]; ignoreEffort?: boolean }) {
   const calls: Frame[] = [];
   spawn.mockImplementation(() => {
     const child = processFixture();
+    let activeModel = "different-model";
+    let currentEffort = "medium";
+    const config = () => ({ configOptions: catalog ? [
+      { type: "select", category: "model", id: "model", currentValue: activeModel, options: [{ value: catalog.id }] },
+      { type: "select", category: "thought_level", id: "thought_level", currentValue: currentEffort,
+        options: catalog.levels.map(value => ({ value })) },
+    ] : [] });
     child.stdin.on("data", (data) => {
       const frame = JSON.parse(String(data)) as Frame;
       calls.push(frame);
@@ -49,8 +57,15 @@ function server(onPrompt?: (child: ReturnType<typeof processFixture>, id: number
           case "initialize": return child.reply({ id, result: { protocolVersion: 1 } });
           case "session/new": return child.reply({ id, result: {
             sessionId: "s", models: { availableModels: [{ modelId: "fixture-low" }] },
+            ...config(),
           } });
           case "session/set_mode": case "session/set_model": return child.reply({ id, result: {} });
+          case "session/set_config_option": {
+            const option = frame.params as { configId: string; value: string };
+            if (option.configId === "model") activeModel = option.value;
+            else if (!catalog?.ignoreEffort) currentEffort = option.value;
+            return child.reply({ id, result: config() });
+          }
           case "session/prompt":
             if (onPrompt) return onPrompt(child, id);
             child.update("agent_thought_chunk", "private-thought");
@@ -183,6 +198,70 @@ describe("Antigravity chat over ACP", () => {
       { id: 8, error: { code: -32601 } }, { id: 9, result: { outcome: { outcome: "cancelled" } } },
       { method: "session/cancel", params: { sessionId: "s" } },
     ]);
+  });
+
+  it.each(["xhigh", "omit"] as const)("sets the canonical model then applies %s through ACP", async thinkingLevel => {
+    const calls = server(undefined, { id: "gemini-4-neon", levels: ["medium", "xhigh"] });
+    const text = vi.fn();
+    await runAntigravity({ modelId: "gemini-4-neon", thinkingLevel, prompt: "hello", onText: text });
+    expect(text.mock.calls).toEqual([["A"], ["β"]]);
+    expect(calls.filter(call => call.method === "session/set_config_option").map(call => call.params)).toEqual([
+      { sessionId: "s", configId: "model", value: "gemini-4-neon" },
+      ...(thinkingLevel === "omit" ? [] : [{ sessionId: "s", configId: "thought_level", value: "xhigh" }]),
+    ]);
+    expect(calls.at(-1)?.method).toBe("session/prompt");
+  });
+
+  it.each([false, true])("rejects an unavailable or ignored effort before prompting (ignored: %s)", async ignoreEffort => {
+    const calls = server(undefined, { id: "gemini-4-neon", levels: ignoreEffort ? ["high"] : ["medium"], ignoreEffort });
+    await expect(runAntigravity({ modelId: "gemini-4-neon", thinkingLevel: "high", prompt: "hello", onText: vi.fn() }))
+      .rejects.toThrow(/reasoning level/);
+    expect(calls.map(call => call.method)).not.toContain("session/prompt");
+  });
+
+  it.each([
+    { permissionMode: "allow-everything", hostMode: "allow-everything", kind: "read", allowed: true, called: true },
+    { permissionMode: "allow-everything", hostMode: "auto", kind: "read", allowed: false, called: true },
+    { permissionMode: "allow-everything", hostMode: undefined, kind: "read", allowed: false, called: true },
+    { permissionMode: "ask", hostMode: "ask", kind: "read", allowed: false, called: false },
+    { permissionMode: "allow-everything", hostMode: "allow-everything", kind: "edit", allowed: false, called: false },
+    { permissionMode: "allow-everything", hostMode: "allow-everything", kind: "execute", allowed: false, called: false },
+  ] as const)("requires permission: $permissionMode / $hostMode / $kind", async ({ permissionMode, hostMode, kind, allowed, called }) => {
+    const calls = server((child, id) => {
+      child.stdin.on("data", data => {
+        const reply = JSON.parse(String(data));
+        if (reply.id === 9 && reply.result?.outcome?.optionId === "yes-once") {
+          child.update("agent_message_chunk", "accepted");
+          child.reply({ id, result: { stopReason: "end_turn" } });
+        }
+      });
+      child.reply({ id: 9, method: "session/request_permission", params: {
+        sessionId: "s", toolCall: { kind, toolCallId: "call", rawInput: { secret: "private-native" } },
+        options: [{ kind: "allow_always", optionId: "persist" }, { kind: "allow_once", optionId: "yes-once" }],
+      } });
+    });
+    const evaluate = vi.fn((_params: unknown) => ({ decision: "allow-once", effectivePermissionMode: hostMode }));
+    const runtime = new DesktopAgentRuntime({
+      sessionId: "chat", provider, mode: "agent", permissionMode, thinkingLevel: "off",
+      commandShell: { id: "bash", label: "Bash", dialect: "posix", available: true, isDefault: true },
+      host: { call: async <T>(method: string, params?: unknown): Promise<T> => {
+        if (method === "tools.fileBatchCapabilities") return { version: 1, supported: false } as T;
+        if (method === "session.appendMessage") return undefined as T;
+        if (method === "permissions.evaluate") return evaluate(params) as T;
+        throw new Error(method);
+      } },
+      onEvent() {},
+    });
+    try {
+      await runtime.prompt("read fixture", "user", "durable-turn");
+      expect(evaluate).toHaveBeenCalledTimes(called ? 1 : 0);
+      if (called) expect(evaluate).toHaveBeenCalledWith({
+        sessionId: "chat", turnId: "durable-turn", toolName: "AntigravityConnector", declaredRisk: "high",
+      });
+      expect(calls.find(call => call.id === 9)?.result).toEqual({ outcome: allowed
+        ? { outcome: "selected", optionId: "yes-once" } : { outcome: "cancelled" } });
+      expect(spawn.mock.calls[0][1]).toEqual(["acp", "--stdio", "--sandbox"]);
+    } finally { await runtime.dispose(); }
   });
 
   it("cancels a live session and never starts when already aborted", async () => {

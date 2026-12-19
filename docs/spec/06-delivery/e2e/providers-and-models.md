@@ -2628,3 +2628,15 @@ Regression: `apps/desktop/test/recent-models.test.mjs` and
 ## E2E-Antigravity-subscription
 
 In `scripts/e2e-provider-model-layout.mjs` open Add provider, select Google Antigravity and verify the discovered model list and connector names before saving without an API key. In `scripts/e2e-composer-model-selection.mjs` switch models and verify exactly one remaining five-hour percentage changes from 100% to 0%. Usage and discovery are fixture IPC responses, not live account requests.
+
+## E2E-Antigravity-reasoning-and-permission
+
+Discover a catalog with multiple effort variants of one model. Verify the
+composer shows one family row and offers only its supported levels plus Omit.
+Switch levels on the same row and verify ACP selects the model and the requested
+effort before sending a prompt. Omit does not set an effort. A legacy saved
+variant retains its effort. Unsupported routes and efforts fail without using
+another model. An eligible ACP read request in a local Agent turn is approved
+once only if Pi host-core confirms Allow everything after applying its turn
+ceiling. Other requests, modes, and direct ACP filesystem/terminal calls do not
+gain access. Exercise the permission and configuration RPCs with a fixture CLI.

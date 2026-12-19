@@ -1,5 +1,8 @@
 /** Resolve the provider/model a session should keep after first selection. */
 import {
+  ANTIGRAVITY_VENDOR,
+  antigravityVariant,
+  type ModelBinding,
   isImageOnlyChatModel,
   type ImageGenerationBinding,
   type ModelInfo,
@@ -14,8 +17,9 @@ export type SessionModelRef = {
 
 export type SessionModelProvider = {
   id: string;
+  vendorKey?: string;
   defaultModelId?: string;
-  models?: Array<{ id: string }>;
+  models?: Array<Pick<ModelBinding, "id"> & Partial<Pick<ModelBinding, "thinkingLevels">>>;
   enabled?: boolean;
   hasSecret?: boolean;
   authKind?: string;
@@ -44,13 +48,16 @@ export function availableRecentModels(
   return recentModels.filter(entry => {
     const provider = providers.find(item => item.id === entry.providerId);
     const ids = provider?.models?.length ? provider.models.map(model => model.id) : [provider?.defaultModelId];
+    const variant = provider?.vendorKey === ANTIGRAVITY_VENDOR ? antigravityVariant(entry.modelId) : undefined;
+    const configured = ids.some(id => id?.toLowerCase() === entry.modelId.toLowerCase()) || Boolean(variant &&
+      provider?.models?.some(model => model.id === variant.modelId && model.thinkingLevels?.includes(variant.level)));
     // Same chat-eligibility answer the picker, canSend and launch use: only a
     // pure image-generation endpoint (or a discovered row publishing no text
     // output) is excluded, so a dual-capability default model can be inherited
     // by a new chat (#2253).
     return provider && provider.enabled !== false &&
       (provider.authKind === undefined || provider.authKind === "none" || provider.hasSecret) &&
-      ids.some(id => id?.toLowerCase() === entry.modelId.toLowerCase()) &&
+      configured &&
       !isImageOnlyChatModel(
         bindings,
         provider.id,

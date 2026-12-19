@@ -2245,7 +2245,7 @@ sklm: {
     modelCatalogUpdated: "Model catalog updated",
     modelCatalogUpdateFailed: "Could not update the model catalog",
     modelsFetchHint: "Model list unavailable. Add an ID manually.",
-    antigravityAccount: "Uses your signed-in agy account and its enabled MCP connectors. Chat runs in plan mode; requests for additional permissions are denied.",
+    antigravityAccount: "Uses your signed-in agy account and its enabled MCP connectors. In Agent mode, Allow everything can approve one-time read-only requests. Antigravity's own protections still apply.",
     subscriptionRemaining: "Subscription remaining",
     subscriptionWeekly: "Weekly",
     subscriptionFiveHour: "5 hours",

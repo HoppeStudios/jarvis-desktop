@@ -834,6 +834,12 @@ Resolution order per tool call (host-core `tools.execute`):
 2. Global `defaultPermissionMode` from app settings (`ask` / `accept-edits` / `auto`)
 3. `ask`
 
+Host-core's read-only `permissions.evaluate` also returns
+`effectivePermissionMode` after mode restrictions and the turn ceiling. The
+Antigravity adapter requires that value to be `allow-everything` and the
+decision to be `allow-once` for one read-only ACP approval; a host response
+without the effective-mode field does not authorize anything.
+
 Rules:
 
 - The session value is stored in `sessions.permission_mode`

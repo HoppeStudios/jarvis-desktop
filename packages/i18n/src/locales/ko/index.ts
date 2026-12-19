@@ -2229,7 +2229,7 @@ sklm: {
     modelCatalogUpdated: "모델 카탈로그 업데이트됨",
     modelCatalogUpdateFailed: "모델 카탈로그를 업데이트할 수 없습니다",
     modelsFetchHint: "모델 목록을 사용할 수 없습니다. ID를 직접 추가하세요.",
-    antigravityAccount: "로그인한 agy 계정과 활성화된 MCP 커넥터를 사용합니다. 계획 모드에서는 추가 권한 요청이 거부됩니다.",
+    antigravityAccount: "로그인한 agy 계정과 활성화된 MCP 커넥터를 사용합니다. 에이전트 모드에서 모두 허용은 읽기 전용 요청을 한 번 승인할 수 있습니다. Antigravity의 보호 기능은 그대로 적용됩니다.",
     subscriptionRemaining: "남은 구독 한도",
     subscriptionWeekly: "주간",
     subscriptionFiveHour: "5시간",

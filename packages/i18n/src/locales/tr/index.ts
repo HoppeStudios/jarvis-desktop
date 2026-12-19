@@ -2228,7 +2228,7 @@ sklm: {
     modelCatalogUpdated: "Model kataloğu güncellendi",
     modelCatalogUpdateFailed: "Model kataloğu güncellenemedi",
     modelsFetchHint: "Model listesi yok. Bir kimliği el ile ekleyin.",
-    antigravityAccount: "Oturum açtığınız agy hesabını ve etkin MCP bağlayıcılarını kullanır. Plan modunda ek izin istekleri reddedilir.",
+    antigravityAccount: "Oturum açtığınız agy hesabını ve etkin MCP bağlayıcılarını kullanır. Ajan modunda Tümüne izin ver, salt okunur istekleri bir kez onaylayabilir. Antigravity'nin kendi korumaları geçerlidir.",
     subscriptionRemaining: "Kalan abonelik kotası",
     subscriptionWeekly: "Haftalık",
     subscriptionFiveHour: "5 saat",

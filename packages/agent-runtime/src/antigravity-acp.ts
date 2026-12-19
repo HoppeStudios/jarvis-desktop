@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdtempSync, rm } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import type { SessionThinkingLevel } from "@pi-desktop/shared";
 import { isRecord } from "./agent-messages.js";
 import { AntigravityError, antigravityExecutable, cliEnvironment } from "./antigravity-cli.js";
 export { AntigravityError, antigravityExecutable } from "./antigravity-cli.js";
@@ -9,12 +10,36 @@ export { AntigravityError, antigravityExecutable } from "./antigravity-cli.js";
 type ObjectMap = Record<string, unknown>;
 type Turn = {
   modelId: string;
+  thinkingLevel?: SessionThinkingLevel;
+  approveRead?: () => Promise<boolean>;
   prompt: string;
   signal?: AbortSignal;
   onText: (delta: string) => void;
 };
 
 const protocolError = () => new AntigravityError("Invalid response from agy acp. Check the installed Antigravity CLI version.");
+const unavailableEffort = () => new AntigravityError("Antigravity could not apply the selected reasoning level. Select a supported level or refresh the provider's models.");
+const unavailableModel = () => new AntigravityError("Antigravity model unavailable. Refresh the provider's models and select an available model.");
+
+function configOption(result: ObjectMap, category: "model" | "thought_level") {
+  const options = Array.isArray(result.configOptions) ? result.configOptions.filter((option: unknown) =>
+    isRecord(option) && option.type === "select" && option.category === category) : [];
+  const [option] = options;
+  if (options.length !== 1 || typeof option?.id !== "string" || !Array.isArray(option.options)) return undefined;
+  return { id: option.id, currentValue: option.currentValue, values: new Set<string>(option.options.flatMap((row: unknown) =>
+    isRecord(row) && typeof row.value === "string" ? [row.value] : [])) };
+}
+
+function oneTimeReadOption(params: unknown, sessionId: string) {
+  if (!isRecord(params) || params.sessionId !== sessionId || !isRecord(params.toolCall) ||
+      typeof params.toolCall.kind !== "string" || !["read", "search", "fetch"].includes(params.toolCall.kind) ||
+      !Array.isArray(params.options)) return undefined;
+  const allow = params.options.filter((option: unknown) => isRecord(option) && option.kind === "allow_once");
+  if (allow.length !== 1) return undefined;
+  const id = allow[0].optionId;
+  return typeof id === "string" && id.length > 0 && id.length <= 128 &&
+    params.options.filter((option: unknown) => isRecord(option) && option.optionId === id).length === 1 ? id : undefined;
+}
 
 /** A single outstanding JSON-RPC call, one isolated ACP session per Pi turn. */
 function exchange(child: ChildProcessWithoutNullStreams, cwd: string, turn: Turn): Promise<ObjectMap> {
@@ -24,6 +49,10 @@ function exchange(child: ChildProcessWithoutNullStreams, cwd: string, turn: Turn
     let sessionId: string | undefined;
     let finished = false;
     let buffer = "";
+    let modelConfigId: string | undefined;
+    let selectingEffort = false;
+    let permissionPending = false;
+    const effort = turn.thinkingLevel === "off" ? "none" : turn.thinkingLevel === "omit" ? undefined : turn.thinkingLevel;
     let textLength = 0;
     const send = (payload: ObjectMap) => {
       if (child.stdin.writable) child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...payload })}\n`);
@@ -43,16 +72,30 @@ function exchange(child: ChildProcessWithoutNullStreams, cwd: string, turn: Turn
       else accept(result ?? {});
     };
     const abort = () => finish(new AntigravityError("Antigravity request cancelled."));
+    const deny = (requestId: number | string) => {
+      send({ id: requestId, result: { outcome: { outcome: "cancelled" } } });
+      finish(new AntigravityError("Antigravity permission denied. Pi can only approve read-only connector requests in Agent mode with Allow everything; review other actions in agy."));
+    };
+    const prompt = () => call("session/prompt", { sessionId, prompt: [{ type: "text", text: turn.prompt }] });
     const timer = setTimeout(() => finish(new AntigravityError("Antigravity CLI exceeded its turn deadline.")), 5 * 60_000);
     const handle = (frame: unknown) => {
       if (!isRecord(frame) || frame.jsonrpc !== "2.0") throw protocolError();
       if (typeof frame.method === "string") {
         if (frame.id !== undefined) {
-          // Never act as a filesystem/terminal host or pick an allow option.
+          if (typeof frame.id !== "number" && typeof frame.id !== "string") throw protocolError();
           if (frame.method === "session/request_permission") {
-            send({ id: frame.id, result: { outcome: { outcome: "cancelled" } } });
-            finish(new AntigravityError("Antigravity requested permission. Action denied; review it in agy directly."));
+            const requestId = frame.id;
+            const optionId = sessionId && method === "session/prompt" && oneTimeReadOption(frame.params, sessionId);
+            if (!optionId || permissionPending || !turn.approveRead) return deny(requestId);
+            permissionPending = true;
+            void Promise.resolve().then(turn.approveRead).then(approved => {
+              if (finished) return;
+              permissionPending = false;
+              if (!approved || turn.signal?.aborted) return deny(requestId);
+              send({ id: requestId, result: { outcome: { outcome: "selected", optionId } } });
+            }, () => { if (!finished) deny(requestId); });
           } else {
+            // ACP must not receive Pi filesystem or terminal capabilities.
             send({ id: frame.id, error: { code: -32601, message: "Method not supported" } });
           }
           return;
@@ -90,19 +133,33 @@ function exchange(child: ChildProcessWithoutNullStreams, cwd: string, turn: Turn
         case "session/new": {
           if (typeof result.sessionId !== "string" || !result.sessionId) throw protocolError();
           sessionId = result.sessionId;
-          const models = isRecord(result.models) && result.models.availableModels;
-          if (!Array.isArray(models) || !models.some((m: unknown) => isRecord(m) && m.modelId === turn.modelId)) {
-            throw new AntigravityError("Antigravity model unavailable. Refresh agy models and select an available model.");
+          const model = configOption(result, "model");
+          if (model?.values.has(turn.modelId)) modelConfigId = model.id;
+          else {
+            const models = isRecord(result.models) && result.models.availableModels;
+            if (!Array.isArray(models) || !models.some((m: unknown) => isRecord(m) && m.modelId === turn.modelId)) {
+              throw unavailableModel();
+            }
+            if (effort !== undefined) throw unavailableEffort();
           }
           call("session/set_mode", { sessionId, modeId: "plan" });
           break;
         }
         case "session/set_mode":
-          call("session/set_model", { sessionId, modelId: turn.modelId });
+          if (modelConfigId) call("session/set_config_option", { sessionId, configId: modelConfigId, value: turn.modelId });
+          else call("session/set_model", { sessionId, modelId: turn.modelId });
           break;
-        case "session/set_model":
-          call("session/prompt", { sessionId, prompt: [{ type: "text", text: turn.prompt }] });
+        case "session/set_config_option": {
+          if (configOption(result, "model")?.currentValue !== turn.modelId) throw unavailableModel();
+          const thinking = configOption(result, "thought_level");
+          if (effort === undefined || thinking?.currentValue === effort) prompt();
+          else if (!selectingEffort && thinking?.values.has(effort)) {
+            selectingEffort = true;
+            call("session/set_config_option", { sessionId, configId: thinking.id, value: effort });
+          } else throw unavailableEffort();
           break;
+        }
+        case "session/set_model": prompt(); break;
         case "session/prompt": finish(undefined, result); break;
       }
     };

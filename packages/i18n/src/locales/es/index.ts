@@ -2219,7 +2219,7 @@ sklm: {
     "modelCatalogUpdated": "Catálogo de modelos actualizado",
     "modelCatalogUpdateFailed": "No se pudo actualizar el catálogo de modelos",
     "modelsFetchHint": "Lista de modelos no disponible. Agregue una identificación manualmente.",
-    antigravityAccount: "Usa tu cuenta de agy y sus conectores MCP activos. En modo de planificación se rechazan los permisos adicionales.",
+    antigravityAccount: "Usa tu cuenta de agy y sus conectores MCP activos. En modo Agente, Permitir todo puede aprobar solicitudes de solo lectura una sola vez. Las protecciones de Antigravity siguen activas.",
     subscriptionRemaining: "Cuota restante",
     subscriptionWeekly: "Semanal",
     subscriptionFiveHour: "5 horas",

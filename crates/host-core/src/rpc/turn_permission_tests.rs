@@ -211,6 +211,42 @@ async fn a_remote_ask_ceiling_still_applies_in_an_auto_session() {
 }
 
 #[tokio::test]
+async fn connector_evaluation_reports_live_mode_after_the_turn_ceiling() {
+    let fixture = Fixture::new().await;
+    fixture.set_permission_mode("allow-everything").await;
+    for (ceiling, expected) in [(Some("auto"), "auto"), (None, "allow-everything")] {
+        let turn = fixture.begin(ceiling).await;
+        let evaluated = fixture
+            .rpc(
+                "permissions.evaluate",
+                json!({
+                    "sessionId": fixture.session_id, "turnId": turn,
+                    "toolName": "AntigravityConnector", "declaredRisk": "high",
+                }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(evaluated["decision"], "allow-once");
+        assert_eq!(evaluated["effectivePermissionMode"], expected);
+        fixture.end(&turn).await;
+        fixture.set_permission_mode("ask").await;
+        let tightened = fixture
+            .rpc(
+                "permissions.evaluate",
+                json!({
+                    "sessionId": fixture.session_id, "turnId": turn,
+                    "toolName": "AntigravityConnector", "declaredRisk": "high",
+                }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(tightened["effectivePermissionMode"], "ask");
+        assert!(tightened["decision"].is_null());
+        fixture.set_permission_mode("allow-everything").await;
+    }
+}
+
+#[tokio::test]
 async fn a_lan_turn_follows_the_live_desktop_tool_policy() {
     let fixture = Fixture::new().await;
     fixture
