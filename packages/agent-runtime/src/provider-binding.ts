@@ -43,6 +43,7 @@ import {
   zhipuRequestCompat,
   type ThinkingLevel,
 } from "@pi-desktop/shared";
+import { ANTIGRAVITY_API, antigravityApi } from "./antigravity.js";
 import { genericModelConfig } from "./model-capabilities.js";
 import { sessionAffinityCompat } from "./session-affinity.js";
 import type { ModelConfig } from "./thinking-level.js";
@@ -81,6 +82,7 @@ export type RuntimeProviderConfig = {
 
 export const DEFAULT_CONTEXT_WINDOW = 128_000;
 export const DEFAULT_MAX_TOKENS = 8_192;
+const ANTIGRAVITY_METADATA_URL = "https://antigravity.invalid/cli";
 
 export type ApiBinding = {
   api: Api;
@@ -225,6 +227,16 @@ export function providerRequestKey(provider: RuntimeProviderConfig): string {
  * wire protocol (see #105, #1310).
  */
 export function apiBindingForProviderModel(provider: RuntimeProviderConfig): ApiBinding {
+  // chat_completions is storage metadata here, never a network fallback.
+  if (provider.vendorKey?.trim().toLowerCase() === "google-antigravity") {
+    if (provider.authKind !== "none" || provider.extensionAgentKey) {
+      throw new Error("Antigravity CLI requires a native no-auth provider row.");
+    }
+    return { api: ANTIGRAVITY_API, adapter: antigravityApi, defaultBaseUrl: ANTIGRAVITY_METADATA_URL };
+  }
+  if (provider.baseUrl?.trim().toLowerCase().replace(/\/+$/, "") === ANTIGRAVITY_METADATA_URL) {
+    throw new Error("Antigravity CLI metadata requires vendorKey google-antigravity, not an HTTP adapter.");
+  }
   return apiBindingForStyle(providerRequestTransport(provider).apiStyle);
 }
 
@@ -367,6 +379,13 @@ export function buildProviderModel(
         reasoning: provider.supportsReasoning,
         supportedThinkingLevels: provider.supportedThinkingLevels,
       };
+  if (binding.api === ANTIGRAVITY_API) {
+    return {
+      ...genericModelConfig(provider.modelId, binding.defaultBaseUrl),
+      id: provider.modelId, name: catalogModel.name, api: binding.api, provider: provider.vendorKey?.trim() || provider.id,
+      contextWindow: catalogModel.contextWindow, maxTokens: catalogModel.maxTokens,
+    } as Model<Api>;
+  }
   const endpoint = providerRequestTransport(provider).baseUrl ?? binding.defaultBaseUrl;
   const useAnthropicDefault = !endpoint.trim() && binding.api === "anthropic-messages" &&
     provider.vendorKey?.trim().toLowerCase() === "anthropic";
@@ -512,6 +531,12 @@ export function createProviderModels(
   model: Model<Api>,
   operations?: Pick<Parameters<typeof createProvider>[0], "models" | "images" | "classifiers">,
 ): Models {
+  const binding = apiBindingForProviderModel(provider);
+  if (binding.api === ANTIGRAVITY_API) {
+    return createAccountModels({ ...provider, resolveAuth: undefined, baseUrl: binding.defaultBaseUrl }, {
+      models: [model], api: binding.adapter(),
+    });
+  }
   const resolveAuth = provider.resolveAuth;
   return createAccountModels({
     ...provider,
@@ -521,7 +546,7 @@ export function createProviderModels(
   }, {
     ...operations,
     models: [model, ...(operations?.models ?? [])],
-    api: apiBindingForProviderModel(provider).adapter(),
+    api: binding.adapter(),
   });
 }
 /** Build a pi-ai model collection for a trusted extension-owned agent. */

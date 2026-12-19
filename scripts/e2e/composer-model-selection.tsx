@@ -1,3 +1,6 @@
+import { SubscriptionBadge } from "../../apps/desktop/src/features/chat/composer/SubscriptionBadge";
+import { api } from "../../apps/desktop/src/lib/api";
+import { initReactI18next } from "react-i18next";
 import { ComposerModelPicker } from "../../apps/desktop/src/features/chat/composer/ComposerModelPicker";
 import { createInstance } from "i18next";
 import { en } from "@pi-desktop/i18n";
@@ -24,7 +27,7 @@ declare global {
 const provider: ProviderPublic = {
   id: "fixture-provider",
   name: "Fixture provider",
-  vendorKey: "custom",
+  vendorKey: "google-antigravity",
   type: "openai_compatible",
   protocol: "openai_compatible",
   enabled: true,
@@ -82,6 +85,7 @@ function Fixture() {
   globalThis.composerModelSelectionController = controller;
   return (
     <div className="composer-stack" style={{ position: "absolute", left: 120, top: 300, width: 640 }}>
+      <SubscriptionBadge providerId={provider.id} modelId={modelId} running={false} />
       <ComposerModelPicker
         t={i18n.t} controller={controller} modelLabel={modelId}
         thinkingLabel={thinkingLevel} thinkingLevel={thinkingLevel}
@@ -99,9 +103,22 @@ const settle = () => new Promise<void>((resolve) =>
 );
 
 globalThis.composerModelSelectionProbe = async () => {
+  i18n.use(initReactI18next);
+  api.subscriptionLimit = async (id, model) => id !== provider.id ? null : {
+    remaining: model === "model-a" ? 100 : model === "model-b" ? 0 : 55, window: "5h",
+  };
+  const checkQuota = async (expected: string) => {
+    const deadline = performance.now() + 2000;
+    const badges = () => document.querySelectorAll(".composer-subscription");
+    while (badges()[0]?.textContent !== expected && performance.now() < deadline) await settle();
+    if (badges().length !== 1 || badges()[0].textContent !== expected || !badges()[0].getAttribute("title")?.includes("5h")) {
+      throw new Error("Expected a single active model subscription limit: " + expected);
+    }
+  };
   await i18n.init({ lng: "en", resources: { en: { translation: en } }, interpolation: { escapeValue: false } });
   flushSync(() => root.render(<Fixture />));
   await settle();
+  await checkQuota("100%");
   document.querySelector<HTMLButtonElement>(".composer-model-thinking-chip")!.click();
   await settle();
   const modelRows = () => Array.from(document.querySelectorAll<HTMLButtonElement>(".composer-model-list [role=menuitemradio]"));
@@ -134,6 +151,7 @@ globalThis.composerModelSelectionProbe = async () => {
   if (document.querySelector(".composer-model-list .kb-active")) throw new Error("Leaving search must clear keyboard highlight");
   recentRows[2].click();
   await settle();
+  await checkQuota("0%");
   if (!modelRows()[0]?.textContent?.includes("model-d")) {
     throw new Error("Selecting without sending must preserve actual usage order");
   }

@@ -840,3 +840,9 @@ exact origins and paths, never display names or model substrings.
 The resolved adapter remains authoritative for search extraction and replay.
 Unknown connection formats are described as not integrated by this app rather
 than unsupported by the vendor. See the provider configuration specification.
+
+## Antigravity and subscription limits
+
+After signing in with `agy login`, choose Settings → Models → Add provider → Google Antigravity. Saving discovers the CLI models and displays enabled native MCP server names. Refresh by editing and saving the provider. Credentials and connector configuration stay with the CLI. This is sandboxed text chat, not Pi agent execution. Use trusted read-only connectors; see [transport limits](https://github.com/HoppeStudios/jarvis-desktop/blob/main/packages/agent-runtime/ANTIGRAVITY.md).
+
+Each chat shows one remaining percentage beside its chosen model when the signed-in Antigravity, Codex or Claude account supplies usage. Match the model pool before choosing the five-hour window, then fall back to longer usage windows. Full and depleted limits remain visible. Missing or unsupported usage hides the badge, never implies a full balance. The context gauge is independent.

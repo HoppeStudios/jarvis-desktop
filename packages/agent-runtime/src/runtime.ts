@@ -218,6 +218,7 @@ import {
   createToolCallIdentity,
   reportDuplicateToolCallDrop,
 } from "./tool-call-dedupe.js";
+import { ANTIGRAVITY_API, assertAntigravityChat } from "./antigravity.js";
 import {
   apiBindingForProviderModel,
   buildProviderModel,
@@ -2399,7 +2400,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
           maxTokens: clampOutputToContext(m, requestContext, hookedOptions.maxTokens),
         };
         const usageTurnId = this.turnId;
-        const readPluginContext = opts.readPluginModelContext;
+        const readPluginContext = m.api === ANTIGRAVITY_API ? undefined : opts.readPluginModelContext;
         const openAttempt = (retryOptions: SimpleStreamOptions, input = requestContext,
           pluginContextCanChange = readPluginContext !== undefined) => {
           const startedAt = Date.now();
@@ -2425,7 +2426,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
               onUsage: (usage) => this.emit({ type: "usage", usage }, usageTurnId),
             });
           const idleEligible = this.idleCacheWarming.isForeground;
-          if (usageTurnId && usageTurnId === this.cacheWarmingTurnId &&
+          if (m.api !== ANTIGRAVITY_API && usageTurnId && usageTurnId === this.cacheWarmingTurnId &&
               (idleEligible || this.cacheWarmingEnabled) &&
               input === requestContext && !m.webSearch && !copilotHeaders && m.provider !== "github-copilot") {
             const model = this.thinkingLevel === "omit" ? omitThinkingModel(m) : m;
@@ -2750,6 +2751,9 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
   }
 
   private modelRequestMessages(messages: AgentMessage[]): ReturnType<typeof convertToLlm> {
+    if (this.model.api === ANTIGRAVITY_API) {
+      return convertToLlm(messages.filter(m => ["system", "user", "assistant", "toolResult"].includes(m.role)));
+    }
     return alignRetainedReasoningIdentity(convertToLlm(messages), this.reasoningReplayIdentity());
   }
 
@@ -2863,7 +2867,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
    */
   private async extensionContext(messages: AgentMessage[]): Promise<AgentMessage[]> {
     const runner = this.extensionRunner;
-    if (!runner?.hasHandlers("context")) return messages;
+    if (this.model.api === ANTIGRAVITY_API || !runner?.hasHandlers("context")) return messages;
     const result = await runner.emit<{ messages?: AgentMessage[] }>(
       "context",
       { type: "context", messages },
@@ -3431,22 +3435,14 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
       } else if (m.role === "user") {
         toolCarrier = undefined;
         compactedCarrier = undefined;
-        const attachments = (m.attachments ?? []).map((attachment) =>
-          runtimeAttachmentFromMessage(
-            attachment,
-            attachment.data,
-          ),
-        );
+        const chatOnly = this.model.api === ANTIGRAVITY_API;
+        if (chatOnly && m.sessionMessage) continue;
+        const attachments = chatOnly ? [] : (m.attachments ?? []).map(a => runtimeAttachmentFromMessage(a, a.data));
         const content = promptContent({
           text: m.sessionMessage ? formatSessionMessage(m.content, m.sessionMessage) : m.content,
           attachments,
         });
-        if (
-          !(m.content || "").trim() &&
-          !attachments.some((attachment) => attachment.data)
-        ) {
-          continue;
-        }
+        if (!(m.content || "").trim() && !attachments.some(a => a.data)) continue;
         append(m.id, { role: "user", content, timestamp });
       } else if (m.role === "assistant") {
         toolCarrier = undefined;
@@ -7247,7 +7243,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     error: ReturnType<typeof classifyAgentError>,
     phase: "request" | "stream",
   ): number | undefined {
-    if (!error.retriable || error.details?.origin === "local") return undefined;
+    if (this.model.api === ANTIGRAVITY_API || !error.retriable || error.details?.origin === "local") return undefined;
     // A retry re-sends the retained context, so it cannot help once that
     // context already exceeds the safe model budget and nothing can shrink it
     // before the next request. The opt-in infinite mode removed both bounded
@@ -7980,6 +7976,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     context: AgentContext,
     budget: ContextBudget,
   ): AgentContext {
+    if (this.model.api === ANTIGRAVITY_API) return context;
     const remaining = Math.max(0, budget.hardLimit - budget.tokens);
     const reminder = this.claimContextBudgetReminder(remaining, budget);
     if (!reminder) return context;
@@ -9819,6 +9816,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
   ): Promise<{ turnId: string }> {
     if (this.disposed) throw new Error("runtime disposed");
     this.assertNotRunning();
+    if (this.model.api === ANTIGRAVITY_API) throw new Error("Antigravity chat does not support Pi plan execution.");
     this.retainPendingSteering();
     if (execution.sessionId !== this.sessionId) {
       throw Object.assign(new Error("approved plan belongs to another session"), {
@@ -9954,6 +9952,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
   ): Promise<{ turnId: string }> {
     if (this.disposed) throw new Error("runtime disposed");
     this.assertNotRunning();
+    if (this.model.api === ANTIGRAVITY_API) assertAntigravityChat(input);
     const turnId = durableTurnId?.trim() || randomUUID();
     this.invalidateCacheWarming();
     this.cacheWarmingTurnId = typeof input === "string" ||
@@ -10288,6 +10287,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
 
   steer(input: RuntimePrompt, expectedTurnId: string, message: UiMessage): { accepted: boolean; turnId: string } {
     this.steeringContext(expectedTurnId);
+    if (this.model.api === ANTIGRAVITY_API) assertAntigravityChat(input);
     const queued: AgentMessage = { role: "user", content: promptContent(input), timestamp: Date.now() };
     const toolNames = this.selectedMcpTools(input);
     this.pendingSteering.set(queued, { id: message.id, toolNames, delegationPrompt: delegationUserPrompt(message) });
