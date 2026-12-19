@@ -106,12 +106,18 @@ globalThis.composerModelSelectionProbe = async () => {
   i18n.use(initReactI18next);
   api.subscriptionLimit = async (id, model) => id !== provider.id ? null : {
     remaining: model === "model-a" ? 100 : model === "model-b" ? 0 : 55, window: "5h",
+    windows: model === "model-a" ? [
+      { remaining: 100, window: "5h", resetAt: Date.UTC(2027, 0, 7, 12) },
+      { remaining: 61, window: "weekly", resetAt: Date.UTC(2027, 0, 10, 12) },
+    ] : undefined,
   };
   const checkQuota = async (expected: string) => {
     const deadline = performance.now() + 2000;
     const badges = () => document.querySelectorAll(".composer-subscription");
     while (badges()[0]?.textContent !== expected && performance.now() < deadline) await settle();
-    if (badges().length !== 1 || badges()[0].textContent !== expected || !badges()[0].getAttribute("title")?.includes("5h")) {
+    if (badges().length !== 1 || badges()[0].textContent !== expected ||
+      !badges()[0].getAttribute("aria-label")?.includes("5 hours") ||
+      !badges()[0].querySelector("svg circle")) {
       throw new Error("Expected a single active model subscription limit: " + expected);
     }
   };
@@ -119,6 +125,21 @@ globalThis.composerModelSelectionProbe = async () => {
   flushSync(() => root.render(<Fixture />));
   await settle();
   await checkQuota("100%");
+  const quota = document.querySelector<HTMLButtonElement>("button.composer-subscription")!;
+  const panel = () => document.querySelector<HTMLElement>(".subscription-inspector-popover");
+  for (const dismissal of ["escape", "toggle", "outside"]) {
+    quota.click();
+    await settle();
+    const dialog = panel();
+    if (!dialog || quota.getAttribute("aria-expanded") !== "true" ||
+      !["model-a", "5 hours", "100%", "Weekly", "61%"].every(label => dialog.textContent?.includes(label)) ||
+      dialog.querySelectorAll("time").length !== 2) throw new Error("Missing selected model quota details");
+    if (dismissal === "escape") dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    if (dismissal === "toggle") quota.click();
+    if (dismissal === "outside") document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    await settle();
+    if (panel() || quota.getAttribute("aria-expanded") !== "false") throw new Error("Quota dismissal: " + dismissal);
+  }
   document.querySelector<HTMLButtonElement>(".composer-model-thinking-chip")!.click();
   await settle();
   const modelRows = () => Array.from(document.querySelectorAll<HTMLButtonElement>(".composer-model-list [role=menuitemradio]"));

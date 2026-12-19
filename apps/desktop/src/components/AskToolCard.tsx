@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   askToolOptionDescription,
@@ -131,6 +131,26 @@ export function AskToolCard({ request, queued = 0 }: { request: PendingAsk; queu
     }
   };
 
+  const questionBody = useRef<HTMLSpanElement>(null);
+  const focusNext = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusNext.current) return;
+    focusNext.current = false;
+    questionBody.current?.focus({ preventScroll: true });
+  }, [index]);
+
+  const confirmAnswer = (event: KeyboardEvent, selected: boolean) => {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    event.stopPropagation();
+    // Leave the first Enter on an unselected button to native activation.
+    if (!selected && !event.repeat && !resolving) return;
+    event.preventDefault();
+    if (resolving || event.repeat || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (!currentValues(currentDraft).length) return;
+    focusNext.current = index < request.questions.length - 1;
+    next();
+  };
+
   const skip = () => {
     const nextDrafts = drafts.map((draft, draftIndex) =>
       draftIndex === index ? { ...draft, skipped: true, values: [], customSelected: false } : draft,
@@ -189,7 +209,7 @@ export function AskToolCard({ request, queued = 0 }: { request: PendingAsk; queu
         <span className="asktool-question-number">
           {t("askTool.questionNumber", { number: index + 1 })}
         </span>
-        <span key={index} className="asktool-question-body" tabIndex={0}>
+        <span key={index} ref={questionBody} className="asktool-question-body" tabIndex={0}>
           <AskToolRichText source={current.question} />
         </span>
       </h3>
@@ -206,6 +226,7 @@ export function AskToolCard({ request, queued = 0 }: { request: PendingAsk; queu
               aria-pressed={current.multiSelect ? selected : undefined}
               aria-checked={!current.multiSelect ? selected : undefined}
               role={current.multiSelect ? "checkbox" : "radio"}
+              onKeyDown={(event) => confirmAnswer(event, selected)}
               onClick={() => selectOption(label)}
             >
               <span className="asktool-option-mark" aria-hidden>{selected ? "✓" : ""}</span>
@@ -226,6 +247,7 @@ export function AskToolCard({ request, queued = 0 }: { request: PendingAsk; queu
           aria-pressed={current.multiSelect ? currentDraft.customSelected : undefined}
           aria-checked={!current.multiSelect ? currentDraft.customSelected : undefined}
           role={current.multiSelect ? "checkbox" : "radio"}
+          onKeyDown={(event) => confirmAnswer(event, currentDraft.customSelected)}
           onClick={() => selectOption(CUSTOM_OPTION)}
         >
           <span className="asktool-option-mark" aria-hidden>{currentDraft.customSelected ? "✓" : ""}</span>
@@ -236,6 +258,7 @@ export function AskToolCard({ request, queued = 0 }: { request: PendingAsk; queu
         <input
           className="asktool-custom-input"
           value={currentDraft.customText}
+          onKeyDown={(event) => confirmAnswer(event, true)}
           placeholder={t("askTool.customPlaceholder")}
           aria-label={t("askTool.customOption")}
           onChange={(event) =>

@@ -5337,3 +5337,23 @@ Automation: `sidebar-recent-sessions.test.mjs`, host
   the active session, preserving drafts/artifacts and other open chats.
 - **Acceptance**: C / D / E / F / Quality. **Status**: partially automated;
   full installed UI qualification belongs to the reviewed candidate deployment.
+
+## E2E-ASKTOOL-enter: Confirm in the question card
+
+- **Steps**: With a draft present, open a multi-question request. Check Recent
+  in two chats. Press Enter in an empty custom field, then type an answer and
+  confirm with Enter. Select an option on the next question and press Enter.
+- **Expected**: Only the waiting chat shows Action required. Empty, repeating
+  or composing Enter never advances. Answers arrive once, in order, and leave
+  the composer draft untouched. A queued card follows immediately; the label
+  clears only once the final request resolves.
+
+## E2E-COMPOSER-subscription-and-steering: Inspect usage and change shortcuts
+
+- **Steps**: Switch between subscription models at 100% and 0%. Open the ring,
+  check both five-hour and weekly resets, dismiss with Escape or outside click.
+  During a reply try Enter and Alt+Enter with Enter to steer off and on.
+- **Expected**: Exactly one selected-model percentage beside the model picker,
+  with five-hour priority. The detail panel only shows reported windows for
+  that model. Default shortcuts queue then steer; enabling the switch reverses
+  them. Idle sending, Shift+Enter and the Enter to send preference are preserved.

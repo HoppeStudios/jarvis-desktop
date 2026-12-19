@@ -73,9 +73,13 @@ export async function verifyComposerSubmission(imagePath: string, i18n: i18n) {
       await painted();
       host.querySelector<HTMLButtonElement>(".asktool-option")!.click();
       await painted();
-      host.querySelector<HTMLButtonElement>(".asktool-card-header-actions button:last-child")!.click();
+      const beforeAnswer = draftText();
+      const answerKey = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+      host.querySelector<HTMLButtonElement>(".asktool-option.selected")!.dispatchEvent(answerKey);
       await painted();
       await painted();
+      assert(answerKey.defaultPrevented && !sent.length && draftText() === beforeAnswer,
+        "confirming a question never submits or clears the composer draft");
       const nextSubmit = host.querySelector<HTMLButtonElement>(".asktool-card-header-actions button:last-child");
       assert(nextSubmit && !nextSubmit.disabled, "next request must be answerable");
       assert(host.querySelector(".asktool-question")?.textContent?.includes("second question"),
@@ -277,6 +281,60 @@ export async function verifyComposerSubmission(imagePath: string, i18n: i18n) {
       api.composerCommands = originalCommands;
       deleteComposerDraft("other-draft-session");
     }
+
+    const actions: string[] = [];
+    // Unlike the native fixture above, a local session needs an eligible chat model.
+    const local = {
+      ...useAppStore.getState().sessions.find(row => row.id === sessionId)!,
+      source: "desktop" as const, providerId: "fixture-provider", modelId: "fixture-model",
+    };
+    useAppStore.setState({ providers: [{
+      id: local.providerId, name: "Fixture", type: "openai_compatible", protocol: "openai_compatible",
+      enabled: true, authKind: "none", hasSecret: false,
+      models: [{ id: local.modelId, contextWindow: 32000, maxTokens: 4000, thinkingLevels: [], defaultThinkingLevel: null }],
+      supportsReasoning: false, supportedThinkingLevels: [], createdAt: local.createdAt, updatedAt: local.updatedAt,
+    }] });
+    const configure = (swap: boolean, running = true, enterToSend = true, canSteer = true) => {
+      flushSync(() => useAppStore.setState({
+        activeSessionId: sessionId, isRunning: running,
+        sessions: [{ ...local, capabilities: { ...local.capabilities, canSteer } }],
+        settings: { ...useAppStore.getState().settings!, enterToSend, enterToSteer: swap },
+        sendPrompt: async () => { actions.push("send"); return true; },
+        steerPrompt: async () => { actions.push("steer"); return true; },
+      }));
+    };
+    const press = async (keys: KeyboardEventInit, expected?: string) => {
+      actions.length = 0;
+      prefill("Correction", []);
+      await painted();
+      const { settings, isRunning, sessions } = useAppStore.getState();
+      const scenario = JSON.stringify({ keys, isRunning, swap: settings?.enterToSteer,
+        enterToSend: settings?.enterToSend, canSteer: sessions[0].capabilities?.canSteer });
+      assert(draftText() === "Correction" && editor().isContentEditable,
+        `Enter ${scenario}: expected an editable draft, got ${draftText()}`);
+      const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...keys });
+      flushSync(() => { editor().dispatchEvent(event); });
+      await painted();
+      assert(actions.join() === (expected ?? ""),
+        `Enter ${scenario}: expected ${expected ?? "no action"}, got ${actions.join() || "none"}, prevented=${event.defaultPrevented}, draft=${draftText()}`);
+      if (!expected) assert(draftText() === "Correction", `Enter ${scenario} cleared the draft`);
+    };
+    for (const swap of [false, true]) {
+      configure(swap);
+      await press({}, swap ? "steer" : "send");
+      await press({ altKey: true }, swap ? "send" : "steer");
+      await press({ shiftKey: true });
+      await press({ isComposing: true });
+    }
+    configure(true, false);
+    await press({}, "send");
+    await press({ altKey: true }, "send");
+    configure(true, true, false);
+    await press({});
+    await press({ ctrlKey: true }, "send");
+    configure(true, true, true, false);
+    await press({}, "send");
+    await press({ altKey: true });
   } finally {
     flushSync(() => root.unmount());
     host.remove();
