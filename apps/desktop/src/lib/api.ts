@@ -1090,15 +1090,15 @@ export const api = {
     invoke<CommandShellCatalog>(IPC.invoke.commandShellList),
   reorderProviders: (input: ProviderReorderInput) =>
     invoke<{ ok: boolean }>(IPC.invoke.providersReorder, input),
+  antigravityCatalog: () => invoke<import("@pi-desktop/shared").AntigravityCatalog>(IPC.invoke.providersAntigravityCatalog),
+  subscriptionLimit: (providerId: string, modelId: string) =>
+    invoke<import("@pi-desktop/shared").SubscriptionLimit | null>(IPC.invoke.providersSubscriptionLimit, { providerId, modelId }),
   listProviders: () =>
     invoke<{ providers: ProviderPublic[] }>(IPC.invoke.providersList),
   createProvider: (input: ProviderCreateInput) =>
     invoke<{ provider: ProviderPublic }>(IPC.invoke.providersCreate, input),
   updateProvider: (input: ProviderUpdateInput) =>
-    invoke<{ provider: ProviderPublic | null }>(
-      IPC.invoke.providersUpdate,
-      input,
-    ),
+    invoke<{ provider: ProviderPublic | null }>(IPC.invoke.providersUpdate, input),
   deleteProvider: (id: string) => invoke(IPC.invoke.providersDelete, id),
   /**
    * Set or clear one provider's API key. The only write a plugin-declared row

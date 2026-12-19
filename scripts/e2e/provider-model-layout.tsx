@@ -106,6 +106,28 @@ async function probe(vendor: boolean) {
       i18n.t("settings.contextWindow"),
       i18n.t("settings.maxOutput"),
     );
+    if (!vendor) {
+      let saved: ProviderPublic | undefined;
+      api.antigravityCatalog = async () => ({ connectors: ["notes"], models: models.map(m => ({ ...m, alias: m.id })) });
+      api.createProvider = async input => ({ provider: { ...provider, ...input } });
+      flushSync(() => root.render(<I18nextProvider i18n={i18n}>
+        <ProviderSetupDialog key="add" onClose={() => {}} onSaved={p => { saved = p; }} />
+      </I18nextProvider>));
+      const tile = document.querySelector<HTMLButtonElement>('[data-subscription-vendor-id="google-antigravity"]');
+      assert(tile, "Antigravity missing from Add provider");
+      flushSync(() => tile!.click());
+      const until = performance.now() + 3000;
+      while (!document.querySelector(".antigravity-setup li") && performance.now() < until) await frame();
+      const body = document.querySelector<HTMLElement>(".antigravity-setup");
+      assert(body?.textContent?.includes("notes") && body.textContent.includes("model-59"), "Incomplete CLI catalog");
+      const save = [...document.querySelectorAll<HTMLButtonElement>(".provider-setup-head-actions button")]
+        .find(button => button.textContent === i18n.t("common.save"));
+      assert(save && !save.disabled, "Discovered catalog cannot be saved");
+      save!.click();
+      while (!saved && performance.now() < until) await frame();
+      assert(saved?.vendorKey === "google-antigravity" && saved.authKind === "none" && saved.models.length === 60,
+        "Expected a CLI-backed provider with the full catalog");
+    }
     return { vendor, viewport: [innerWidth, innerHeight], heights };
   } finally { flushSync(() => root.unmount()); host.remove(); }
 }

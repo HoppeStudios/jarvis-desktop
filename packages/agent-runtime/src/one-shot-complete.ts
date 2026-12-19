@@ -11,6 +11,7 @@ import type {
   Model,
   SimpleStreamOptions,
 } from "@earendil-works/pi-ai";
+import { ANTIGRAVITY_API } from "./antigravity.js";
 import { addUsage, type MessageUsage, type ThinkingLevel } from "@pi-desktop/shared";
 import { accountModelStream } from "./request-usage.js";
 import { requestThinkingLevel } from "./thinking-level.js";
@@ -95,6 +96,10 @@ export async function completeOneShot(
   options: OneShotCompleteOptions = {},
 ): Promise<OneShotCompleteResult> {
   const model = buildProviderModel(provider);
+  // A connector-capable native agent is not a tool-free plugin completion.
+  if (model.api === ANTIGRAVITY_API) {
+    throw completeError("PROVIDER_ERROR", "Antigravity CLI is available only in chat, not for one-shot completions.");
+  }
   const models = createProviderModels(provider, model);
   const streamSimple =
     options.stream ??

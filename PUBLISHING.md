@@ -31,9 +31,9 @@ alone does not ship them. `resources\bin\pi-desktop-host-core.exe` is replaced b
 `install-asar-swap.ps1 -HostBinary` after `cargo build --release -p host-core`.
 `resources\agent-runtime\` is the bundled sidecar (`pnpm --filter
 @pi-desktop/agent-runtime bundle` writes `packages\agent-runtime\dist-bundle\`);
-copy the whole directory — `sidecar.js`, `chunks\` and `package.json` — because
-every source change renames the chunks. Its files are not held open, so it can be
-replaced while the app runs.
+pass the whole directory as `-SidecarSource` to the maintained archive installer.
+It checks the candidate layout during `-ValidateOnly` and invokes the atomic
+sidecar helper while Pi is stopped. Never replace a live runtime's lazy chunks.
 
 After relaunch, independently verify the installed archive hash, a native Codex
 shared history, an unlinked local Qwen history with its original provider and

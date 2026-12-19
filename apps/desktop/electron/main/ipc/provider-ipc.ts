@@ -7,9 +7,13 @@ import {
   type ModelBinding,
   type ModelInfo,
   type ProviderReorderInput,
+  type ProviderPublic,
+  ANTIGRAVITY_VENDOR,
   type OAuthRespondInput,
 } from "@pi-desktop/shared";
 import { OAUTH_AUTH_KIND, type VendorOAuth } from "../oauth";
+import { antigravityCatalog, antigravityModels } from "../antigravity";
+import { subscriptionReader } from "../subscription-service";
 import { probeProviderEndpoint } from "../model-discovery";
 import {
   probeDiscoveryCandidates,
@@ -106,6 +110,13 @@ export function registerProviderIpc({
       return fn(...args);
     });
   };
+  const readLimit = subscriptionReader(vendorOAuth);
+  handle(IPC.invoke.providersAntigravityCatalog, antigravityCatalog);
+  handle(IPC.invoke.providersSubscriptionLimit, async (input: { providerId: string; modelId: string }) => {
+    if (!host || typeof input?.providerId !== "string" || typeof input.modelId !== "string" || !input.modelId) return null;
+    const { provider } = await host.call<{ provider?: ProviderPublic }>("providers.get", { id: input.providerId });
+    return provider ? readLimit(provider, input.modelId) : null;
+  });
   handle(IPC.invoke.providersList, async () => {
     return enrichProviderList({ providers: await listRuntimeProviders() });
   });
@@ -233,6 +244,10 @@ export function registerProviderIpc({
         headers?: Record<string, string>;
       };
     }>("providers.get", { id });
+    if ((detail.provider as RuntimeProvider | undefined)?.vendorKey === ANTIGRAVITY_VENDOR) {
+      return antigravityModels().then(() => ({ ok: true, network: "ok" }),
+        () => ({ ok: false, network: "failed", message: "Check agy login." }));
+    }
     // A vendor account proves itself by resolving auth — refreshing the token
     // if it has expired — not by probing /models with a key it does not have.
     if (detail.provider?.authKind === OAUTH_AUTH_KIND) {
@@ -497,6 +512,11 @@ export function registerProviderIpc({
           ...(modelsDevModel ? { catalogSource: "models.dev" as const } : {}),
         };
       };
+
+      if (provider?.vendorKey === ANTIGRAVITY_VENDOR) {
+        const bindings = req.source === "cache" ? provider.models ?? [] : await antigravityModels();
+        return { models: bindings.map(model => decorate({ modelId: model.id, displayName: model.alias ?? model.id })) };
+      }
 
       /*
         A configured model must carry its published record even when the live

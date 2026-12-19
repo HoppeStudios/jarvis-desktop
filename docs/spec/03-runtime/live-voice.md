@@ -475,4 +475,4 @@ health leaves an explicit unverified receipt, no retirement, no automatic restar
 or rollback. Known exact staging/pre-marker/retirement interruptions are resumable;
 unowned temporaries or edits defer. Installation and physical speech/phone/audio
 acceptance remain separate from source fixtures. See
-[instructions](../../../integrations/jarvis/native/migration.md).
+[instructions](https://github.com/HoppeStudios/jarvis-desktop/blob/main/integrations/jarvis/native/migration.md).

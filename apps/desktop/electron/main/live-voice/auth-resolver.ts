@@ -64,7 +64,8 @@ export function resolveCodexRequestAuth(auth: {
 }
 
 export class LiveAuthResolver {
-  constructor(private readonly deps: LiveAuthResolverDeps) {}
+  private readonly deps: LiveAuthResolverDeps;
+  constructor(deps: LiveAuthResolverDeps) { this.deps = deps; }
 
   async provider(providerId: string): Promise<LiveProviderRecord | null> {
     const result = await this.deps.callHost<{ provider?: ProviderPublic }>("providers.get", { id: providerId });
