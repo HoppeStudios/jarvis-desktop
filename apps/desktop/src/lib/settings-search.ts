@@ -164,6 +164,8 @@ export const SETTINGS_NAV: SettingsNavEntry[] = [
       "settings.chatInput",
       "settings.enterToSend",
       "settings.enterToSendDesc",
+      "settings.enterToSteer",
+      "settings.enterToSteerDesc",
       "settings.largePasteThreshold",
       "settings.linkOpenTarget",
     ],

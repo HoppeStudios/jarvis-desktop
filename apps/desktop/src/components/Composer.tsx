@@ -57,6 +57,7 @@ import { useComposerInputHistory } from "../features/chat/composer/hooks/useComp
 import { usePluginComposerBridge } from "../features/chat/composer/hooks/usePluginComposerBridge";
 import { useComposerSuggestion } from "../features/chat/composer/hooks/useComposerSuggestion";
 import { useComposerSubmit } from "../features/chat/composer/hooks/useComposerSubmit";
+import { composerSteeringShortcut } from "../features/chat/composer/submit-shortcuts";
 import { useComposerTransforms } from "../features/chat/composer/hooks/useComposerTransforms";
 import { ComposerInput } from "../features/chat/composer/ComposerInput";
 import { useComposerModelMenu } from "../features/chat/composer/hooks/useComposerModelMenu";
@@ -120,6 +121,7 @@ export function Composer({
   const localToolsAllowed = sessionAllows(capabilitySession, "canUseLocalTools");
   const attachmentsAllowed = sessionAllows(capabilitySession, "canAttach");
   const promptAllowed = sessionAllows(capabilitySession, "canPrompt");
+  const steeringAllowed = sessionAllows(capabilitySession, "canSteer");
   const nativeSession = activeSessionSummary?.source === "pi-native";
   const nativeReadOnly =
     nativeSession && activeSessionSummary.capabilities?.canPrompt !== true;
@@ -481,6 +483,12 @@ export function Composer({
       ) &&
       (provider.hasSecret || provider.authKind === "none");
   const enterToSend = settings?.enterToSend ?? true;
+  const steeringShortcut = composerSteeringShortcut({
+    runActive,
+    steeringAllowed: steeringAllowed && !sendBlocked && !revisionPlan,
+    enterToSend,
+    enterToSteer: settings?.enterToSteer,
+  });
   const hasDraftContent = Boolean(value.trim() || activeFileReferences.length);
 
   useEffect(() => {
@@ -511,7 +519,7 @@ export function Composer({
     invalidateComposerTransforms,
     sendBlocked,
     localCommandsAllowed: localToolsAllowed && !approvalPending,
-    steeringAllowed: sessionAllows(capabilitySession, "canSteer"),
+    steeringAllowed,
     pasting,
     activeFileReferences,
     t,
@@ -665,6 +673,7 @@ export function Composer({
             inputBlocked={inputBlocked}
             pasting={pasting}
             enterToSend={enterToSend}
+            steeringShortcut={steeringShortcut}
             runActive={runActive}
             composerAc={completions.ac}
             suggestion={approvalPending ? null : suggestion}
@@ -726,6 +735,7 @@ export function Composer({
             runComposerTransform={composerTransformController.run}
             undoComposerTransform={composerTransformController.undoLast}
             runActive={runActive}
+            steeringShortcut={steeringShortcut}
             hasDraftContent={hasDraftContent}
             abort={abort}
             submit={submitFromComposer}

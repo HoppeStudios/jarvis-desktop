@@ -252,6 +252,8 @@ export type AppSettings = {
    */
   fontSize?: number;
   enterToSend: boolean;
+  /** Swap Enter and Alt+Enter during a steerable reply. Requires enterToSend; absent means off. */
+  enterToSteer?: boolean;
   /** Text length above which a plain-text paste becomes a session file reference. */
   largePasteThreshold?: number;
   /**

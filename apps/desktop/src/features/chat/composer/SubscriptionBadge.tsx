@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ANTIGRAVITY_VENDOR, type SubscriptionLimit } from "@pi-desktop/shared";
 import { api } from "../../../lib/api";
 import { useAppStore } from "../../../stores/app-store";
+import { SubscriptionInspector } from "./SubscriptionInspector";
 
 type Selection = { providerId: string; modelId: string; running: boolean };
 
@@ -12,11 +13,13 @@ export function SubscriptionBadge(props: Selection) {
   const supported = provider.vendorKey === ANTIGRAVITY_VENDOR
     ? provider.authKind === "none"
     : provider.authKind === "oauth" && ["anthropic", "openai-codex"].includes(provider.vendorKey);
+  if (!supported || !props.modelId) return null;
+  const model = provider.models.find(row => row.id === props.modelId)?.alias || props.modelId;
   // Remount before painting a different model, even while its usage request is in flight.
-  return supported ? <Remaining key={JSON.stringify([provider.id, provider.updatedAt, props.modelId])} {...props} /> : null;
+  return <Remaining key={JSON.stringify([provider.id, provider.updatedAt, props.modelId])} {...props} model={model} />;
 }
 
-function Remaining({ providerId, modelId, running }: Selection) {
+function Remaining({ providerId, modelId, model, running }: Selection & { model: string }) {
   const { t } = useTranslation();
   const [limit, setLimit] = useState<SubscriptionLimit | null>();
   useEffect(() => {
@@ -48,9 +51,5 @@ function Remaining({ providerId, modelId, running }: Selection) {
 
   if (limit === null) return null;
   if (!limit) return <span className="composer-subscription" role="status" aria-busy="true" aria-label={t("common.loading")} />;
-  const period = limit.window === "weekly" ? t("settings.subscriptionWeekly") : limit.window;
-  const reset = limit.resetAt ? new Date(limit.resetAt).toLocaleString() : "";
-  const title = [t("settings.subscriptionRemaining") + ": " + limit.remaining + "%", period, reset].filter(Boolean).join(" · ");
-  return <span className="composer-subscription" title={title} aria-label={title}
-    data-depleted={limit.remaining === 0 || undefined}>{limit.remaining}%</span>;
+  return <SubscriptionInspector limit={limit} model={model} />;
 }

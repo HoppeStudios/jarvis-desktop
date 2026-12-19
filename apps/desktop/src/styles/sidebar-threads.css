@@ -479,6 +479,20 @@
   flex: 1;
 }
 
+.badge.thread-item-question {
+  flex: 0 0 auto;
+  max-width: 60%;
+  color: var(--ds-question);
+  background: color-mix(in oklab, var(--ds-question) 12%, transparent);
+  font-size: var(--text-xs);
+}
+
+.thread-item-question > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .thread-item-project {
   min-width: 0;
   max-width: 40%;

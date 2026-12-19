@@ -19,6 +19,7 @@ import i18n from "i18next";
 import { I18nextProvider } from "react-i18next";
 import { en } from "@pi-desktop/i18n";
 import { MAX_ASK_TOOL_QUESTION_CHARS } from "../../packages/shared/src/types/agent";
+import { RecentSessionLabel } from "../../apps/desktop/src/features/sidebar/RecentSessionLabel";
 import { AskToolCard } from "../../apps/desktop/src/components/AskToolCard";
 import { api } from "../../apps/desktop/src/lib/api";
 import { useAppStore } from "../../apps/desktop/src/stores/app-store";
@@ -153,6 +154,8 @@ export async function asktoolCardProbe() {
     flushSync(() =>
       root.render(
         <I18nextProvider i18n={i18n}>
+          <RecentSessionLabel sessionId={SESSION_ID} project="Project A" />
+          <RecentSessionLabel sessionId="other" project="Project B" />
           <AskToolCard key={requestId} request={request} />
         </I18nextProvider>,
       ),
@@ -268,17 +271,38 @@ export async function asktoolCardProbe() {
       window.HTMLInputElement.prototype,
       "value",
     )!.set!;
+    const enter = (target: HTMLElement, init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init });
+      flushSync(() => { target.dispatchEvent(event); });
+      return event.defaultPrevented;
+    };
+    assert(host.querySelectorAll(".thread-item-question").length === 1 &&
+      element(".thread-item-question").textContent === "Action required" &&
+      element(".thread-item-project").textContent === "Project B", "only the waiting chat requests action");
+    enter(input);
+    assert(questionText().includes("Which upgrade path?"), "blank custom input cannot skip");
     nativeValueSetter.call(input, "my reason");
     input.dispatchEvent(new Event("input", { bubbles: true }));
     await frame();
-    flushSync(() => headerButtons().primary.click());
-    await until(
-      () => questionText().includes("Allow rollback?"),
-      "custom answer advances to question 2",
-    );
-    flushSync(() => options()[0]!.click());
-    flushSync(() => headerButtons().primary.click());
+    enter(input, { isComposing: true });
+    enter(input, { repeat: true });
+    enter(input, { shiftKey: true });
+    assert(questionText().includes("Which upgrade path?"), "IME, repeat and modified Enter do not advance");
+    let escaped = false;
+    const onKey = () => { escaped = true; };
+    document.addEventListener("keydown", onKey);
+    try {
+      assert(enter(input), "Enter confirms a custom answer");
+      await until(() => questionText().includes("Allow rollback?"), "Enter advances to question 2");
+      flushSync(() => options()[0]!.click());
+      assert(enter(options()[0]!), "Enter confirms a selected option");
+      assert(!escaped, "confirmation does not reach chat shortcuts");
+    } finally {
+      document.removeEventListener("keydown", onKey);
+    }
     await until(() => resolutions.length === 4, "custom flow resolves");
+    await until(() => !host.querySelector(".thread-item-question") &&
+      element(".thread-item-project").textContent === "Project A", "resolved chat restores its project label");
     assert(
       JSON.stringify(resolutions[3]!.answers) ===
         JSON.stringify([["my reason"], ["gamma"]]),

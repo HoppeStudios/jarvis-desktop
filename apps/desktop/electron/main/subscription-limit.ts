@@ -1,4 +1,4 @@
-import type { SubscriptionLimit } from "@pi-desktop/shared";
+import type { SubscriptionLimit, SubscriptionWindow } from "@pi-desktop/shared";
 
 type RecordValue = Record<string, unknown>;
 const object = (value: unknown): RecordValue =>
@@ -7,13 +7,36 @@ const rows = (value: unknown) => Array.isArray(value) ? value.map(object) : [];
 const normalized = (name: unknown) => typeof name === "string"
   ? name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() : "";
 
-function limit(percent: unknown, window: string, reset: unknown): SubscriptionLimit | null {
-  if (typeof percent !== "number" || !Number.isFinite(percent) || percent < 0 || percent > 100) return null;
-  const timestamp = typeof reset === "number" ? reset * 1000 : typeof reset === "string" ? Date.parse(reset) : NaN;
+function quotaWindow(
+  percent: number,
+  window: string,
+  reset: unknown,
+  modelFamily?: SubscriptionWindow["modelFamily"],
+): SubscriptionWindow | null {
+  if (!Number.isFinite(percent) || percent < 0 || percent > 100) return null;
+  const timestamp = typeof reset === "number" ? reset * 1000
+    : typeof reset === "string" && /^\d{4}-\d{2}-\d{2}/.test(reset) ? Date.parse(reset) : NaN;
   return {
     remaining: Math.round(percent), window,
-    ...(Number.isFinite(timestamp) && timestamp > 0 && timestamp < 8.64e15 ? { resetAt: timestamp } : {}),
+    ...(timestamp > 0 && timestamp < 8.64e15 ? { resetAt: timestamp } : {}),
+    ...(modelFamily ? { modelFamily } : {}),
   };
+}
+
+// Rank only usable windows, keeping a family-specific weekly limit ahead of
+// the shared weekly one. Never reorder the cached provider response itself.
+function limit(candidates: (SubscriptionWindow | null)[]): SubscriptionLimit | null {
+  const priority = (row: SubscriptionWindow) => row.window === "5h" ? 0 : row.window === "weekly" ? 1 : 2;
+  const windows = candidates.filter(row => row !== null).sort((a, b) => priority(a) - priority(b));
+  return windows.length ? { ...windows[0], windows } : null;
+}
+
+function bucketPeriod(value: unknown): string {
+  if (value === "weekly" || value === "7d") return "weekly";
+  if (value === "daily") return "1d";
+  if (value === "monthly") return "1mo";
+  // Don't pass arbitrary CLI-provided text across IPC.
+  return typeof value === "string" && /^[1-9]\d{0,3}(?:m|h|d|mo)$/.test(value) ? value : "";
 }
 
 export function antigravityLimit(raw: unknown, modelId: string, label?: string) {
@@ -25,30 +48,41 @@ export function antigravityLimit(raw: unknown, modelId: string, label?: string) 
   const candidates = exact.length ? exact : groups.filter(group => normalized(group.name).split(" ").includes(family));
   const group = candidates.length === 1 ? candidates[0] : groups.length === 1 &&
     /^(all models|overall)$/.test(normalized(groups[0].name)) ? groups[0] : undefined;
-  const buckets = rows(group?.buckets);
-  const bucket = buckets.find(b => b.window === "5h") ?? buckets.find(b => b.window === "weekly") ?? buckets[0];
-  if (!bucket || typeof bucket.remaining_fraction !== "number") return null;
-  return limit(bucket.remaining_fraction * 100, typeof bucket.window === "string" ? bucket.window : "", bucket.reset_time);
+  return limit(rows(group?.buckets).map(bucket => typeof bucket.remaining_fraction === "number"
+    ? quotaWindow(bucket.remaining_fraction * 100, bucketPeriod(bucket.window), bucket.reset_time) : null));
+}
+
+function codexPeriod(seconds: unknown): string {
+  if (typeof seconds !== "number" || !Number.isSafeInteger(seconds) || seconds <= 0) return "";
+  if (seconds === 604_800) return "weekly";
+  if (seconds % 86_400 === 0) return bucketPeriod(`${seconds / 86_400}d`);
+  if (seconds % 3_600 === 0) return bucketPeriod(`${seconds / 3_600}h`);
+  return bucketPeriod(`${seconds / 60}m`);
 }
 
 export function codexLimit(raw: unknown, modelId: string) {
   const usage = object(raw);
+  const model = normalized(modelId);
   const extra = rows(usage.additional_rate_limits).find(row =>
-    [row.limit_name, row.metered_feature].some(key => normalized(key) === normalized(modelId)));
-  const rates = object(extra?.rate_limit ?? usage.rate_limit);
-  const windows = [rates.primary_window, rates.secondary_window].map(object);
-  const selected = windows.find(w => w.limit_window_seconds === 18_000) ?? windows.find(w => typeof w.used_percent === "number");
-  if (!selected || typeof selected.used_percent !== "number") return null;
-  const seconds = selected.limit_window_seconds;
-  return limit(100 - selected.used_percent, seconds === 18_000 ? "5h" : seconds === 604_800 ? "weekly" : "", selected.reset_at);
+    model && [row.limit_name, row.metered_feature].some(key => normalized(key) === model));
+  const rates = object(extra ? extra.rate_limit : usage.rate_limit);
+  return limit([rates.primary_window, rates.secondary_window].map(object).map(row =>
+    typeof row.used_percent === "number"
+      ? quotaWindow(100 - row.used_percent, codexPeriod(row.limit_window_seconds), row.reset_at) : null));
+}
+
+function claudeWindow(raw: unknown, window: string, family?: SubscriptionWindow["modelFamily"]) {
+  const row = object(raw);
+  return typeof row.utilization === "number"
+    ? quotaWindow(100 - row.utilization, window, row.resets_at, family) : null;
 }
 
 export function claudeLimit(raw: unknown, modelId: string) {
   const usage = object(raw);
-  const family = /(?:^|-)(sonnet|opus)(?:-|$)/.exec(modelId)?.[1];
-  const five = object(usage.five_hour);
-  const weekly = object((family && usage[`seven_day_${family}`]) ?? usage.seven_day);
-  const selected = typeof five.utilization === "number" ? five : weekly;
-  return typeof selected.utilization === "number"
-    ? limit(100 - selected.utilization, selected === five ? "5h" : "weekly", selected.resets_at) : null;
+  const family = normalized(modelId).split(" ").find(part => part === "sonnet" || part === "opus");
+  return limit([
+    claudeWindow(usage.five_hour, "5h"),
+    family ? claudeWindow(usage[`seven_day_${family}`], "weekly", family) : null,
+    claudeWindow(usage.seven_day, "weekly"),
+  ]);
 }

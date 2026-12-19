@@ -515,21 +515,95 @@
   justify-content: flex-end;
 }
 
-.composer-subscription {
-  display: inline-flex;
+.composer-subscription,
+.subscription-inspector-window {
+  --subscription-color: var(--ds-success);
+}
+
+:is(.composer-subscription, .subscription-inspector-window)[data-level="warning"] {
+  --subscription-color: var(--ds-warning);
+}
+
+:is(.composer-subscription, .subscription-inspector-window)[data-level="critical"] {
+  --subscription-color: var(--ds-error);
+}
+
+.composer-right .composer-subscription {
   flex: none;
-  align-items: center;
   justify-content: center;
-  min-width: 5ch;
-  height: 20px;
-  border-radius: var(--radius-md);
-  font-size: var(--text-2xs);
-  font-variant-numeric: tabular-nums;
-  color: var(--ds-text-muted);
+  width: 68px;
+  height: 28px;
+  gap: 4px;
+  padding-inline: 4px;
+  color: var(--ds-text-primary);
+}
+
+.composer-subscription .context-inspector-ring {
+  color: var(--subscription-color);
+  flex: none;
+}
+
+.composer-subscription[data-depleted] .context-inspector-ring-progress {
+  stroke-linecap: butt;
+}
+
+.composer-subscription[aria-expanded="true"] {
+  background: color-mix(in oklab, currentColor 12%, transparent);
+}
+
+.composer-subscription[aria-busy="true"] {
+  border-radius: var(--radius-full);
   background: var(--ds-tile);
 }
 
-.composer-subscription[data-depleted] { color: var(--ds-error); }
+/* Unlike the adjacent context gauge, always retain the selected quota figure. */
+@container composer-stack (max-width: 450px) {
+  .composer-right .composer-subscription.context-inspector-trigger {
+    width: 58px;
+    padding-inline: 1px;
+    gap: 2px;
+  }
+  .composer-right .composer-subscription .context-inspector-ring-value {
+    display: inline;
+  }
+}
+
+.context-inspector-popover.subscription-inspector-popover {
+  width: min(312px, calc(100vw - 32px));
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.subscription-inspector-model,
+.subscription-inspector-window time {
+  display: block;
+  color: var(--ds-text-secondary);
+  margin-top: 5px;
+}
+
+.subscription-inspector-window {
+  margin-top: 14px;
+}
+
+.subscription-inspector-track {
+  height: 4px;
+  margin-top: 5px;
+  background: color-mix(in oklab, var(--ds-text-primary) 14%, transparent);
+  border-radius: var(--radius-full);
+}
+
+.subscription-inspector-track > div {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--subscription-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-subscription .context-inspector-ring-progress,
+  .context-inspector-popover.subscription-inspector-popover {
+    transition: none;
+  }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .composer-subscription[aria-busy="true"] {

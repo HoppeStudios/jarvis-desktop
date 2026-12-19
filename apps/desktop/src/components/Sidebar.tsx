@@ -1,3 +1,4 @@
+import { RecentSessionLabel } from "../features/sidebar/RecentSessionLabel";
 import { RemoteProjectGroups } from "./remote/RemoteProjectGroups";
 import { groupRemoteProjectSessions } from "../lib/remote-project-catalog";
 import { compareProjectGroups } from "../lib/project-order";
@@ -2302,14 +2303,10 @@ export function Sidebar({
           ) : null}
           <WorktreeBadge worktree={session.worktree} sessionId={session.id} />
           <span className="thread-item-title">{deleting ? t("nav.deletingTask", { title }) : title}</span>
-          {options?.global ? (
-            <span
-              className="thread-item-project"
-              title={options?.recent && normalizedProjectPath ? owningProject : undefined}
-            >
-              {owningProject}
-            </span>
-          ) : null}
+          {options?.recent ? (
+            <RecentSessionLabel sessionId={session.id} project={owningProject}
+              projectTitle={normalizedProjectPath ? owningProject : undefined} />
+          ) : options?.global ? <span className="thread-item-project">{owningProject}</span> : null}
         </button>
         {counts}
         <div className={cx("thread-item-meta", sessionMenu === session.id && "is-menu-open")}>

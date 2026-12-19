@@ -27,6 +27,7 @@ import { ComputerUseIndicator } from "../../computer-use/ComputerUseIndicator";
 import { SubscriptionBadge } from "./SubscriptionBadge";
 import { ComposerModelPicker } from "./ComposerModelPicker";
 import type { useComposerModelMenu } from "./hooks/useComposerModelMenu";
+import type { ComposerSteeringShortcut } from "./submit-shortcuts";
 
 type ModelMenuController = ReturnType<typeof useComposerModelMenu>;
 type ContextUsage = Parameters<typeof ContextUsageInspector>[0];
@@ -67,6 +68,7 @@ export type ComposerToolbarProps = {
   runComposerTransform: (transform: PluginComposerTransformMeta) => Promise<void>;
   undoComposerTransform: () => void;
   runActive: boolean;
+  steeringShortcut?: ComposerSteeringShortcut;
   hasDraftContent: boolean;
   abort: AppState["abort"];
   submit: () => Promise<void>;
@@ -110,13 +112,13 @@ export function ComposerToolbar({
   runComposerTransform,
   undoComposerTransform,
   runActive,
+  steeringShortcut,
   hasDraftContent,
   abort,
   submit,
   workSessionId,
 }: ComposerToolbarProps) {
   const platform = (window.piDesktop?.platform ?? "darwin") as ShortcutPlatform;
-  const steeringShortcut = keybindingDisplayParts("Alt+Enter", platform).join("+");
   return (
     <div className="composer-toolbar">
       <div className="composer-left">
@@ -279,8 +281,10 @@ export function ComposerToolbar({
             className="send-btn"
             ariaLabel={modelReady ? t("chat.send") : t("settings.addProvider")}
             tooltip={
-              runActive
-                ? t("chat.sendWhileRunning", { shortcut: steeringShortcut })
+              steeringShortcut
+                ? t("chat.sendWhileRunning", {
+                    shortcut: keybindingDisplayParts(steeringShortcut, platform).join("+"),
+                  })
                 : modelReady
                   ? t("chat.send")
                   : t("settings.addProvider")

@@ -87,6 +87,17 @@ export function ConversationSettings({
             onChange={() => void saveSettings({ enterToSend: !settings.enterToSend })}
           />
         </SettingsRow>
+        <SettingsRow
+          title={t("settings.enterToSteer")}
+          description={t("settings.enterToSteerDesc")}
+        >
+          <SettingsToggle
+            checked={settings.enterToSteer === true}
+            disabled={!settings.enterToSend}
+            label={t("settings.enterToSteer")}
+            onChange={() => void saveSettings({ enterToSteer: settings.enterToSteer !== true })}
+          />
+        </SettingsRow>
         <LargePasteThresholdRow settings={settings} saveSettings={saveSettings} />
         <MaxQueuedTurnsRow settings={settings} saveSettings={saveSettings} />
         <LinkOpenTargetRow settings={settings} saveSettings={saveSettings} />

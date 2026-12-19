@@ -109,3 +109,14 @@ when the ask is resolved or dismissed, when its tool call completes, and when th
 session's pending asks are cleared. Submission state stays local to the mounted
 card. Drafts are renderer memory, like the pending ask itself, and do not survive
 an application restart.
+
+## Answer confirmation and Recent
+
+With focus on a selected option or the custom answer field, Enter confirms a
+nonempty answer, advances to the next question or submits the last one. Enter on
+an unselected option selects it. Space can toggle an option without confirming.
+Empty custom input, key repeats, modified Enter and IME confirmation do not
+advance. The card consumes confirmation without submitting a composer draft.
+Recent shows a blue Action required label in place of the project name while the
+session has pending questions, including when another chat is selected. Clearing
+the last request restores the project label.

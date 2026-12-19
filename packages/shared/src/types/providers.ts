@@ -3,7 +3,18 @@ import type { ModelBinding, ThinkingLevel } from "./models.js";
 
 export const OAUTH_AUTH_KIND = "oauth";
 export const ANTIGRAVITY_VENDOR = "google-antigravity";
-export type SubscriptionLimit = { remaining: number; window: string; resetAt?: number };
+export type SubscriptionWindow = {
+  /** Rounded percentage remaining, including both 0 and 100. */
+  remaining: number;
+  window: string;
+  /** Absolute reset time in Unix milliseconds, when provided. */
+  resetAt?: number;
+  modelFamily?: "opus" | "sonnet";
+};
+export type SubscriptionLimit = SubscriptionWindow & {
+  /** Selected pool only, preferred window first. Older hosts send the summary alone. */
+  windows?: SubscriptionWindow[];
+};
 export type AntigravityCatalog = { models: ModelBinding[]; connectors: string[] | null };
 
 export type ProviderPublic = {

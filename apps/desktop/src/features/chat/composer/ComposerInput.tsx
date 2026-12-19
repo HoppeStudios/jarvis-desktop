@@ -16,6 +16,7 @@ import { ComposerImageHover } from "./ComposerImageHoverPreview";
 import { DirectoryReferenceCard } from "../DirectoryReferenceCard";
 import type { ComposerFileReference } from "./model";
 import { composerSuggestionKeyAction } from "./plugins/suggestion-keys";
+import type { ComposerSteeringShortcut } from "./submit-shortcuts";
 import type { ComposerSuggestionView } from "./hooks/useComposerSuggestion";
 import type { CompletionController } from "./hooks/useComposerCompletions";
 import type { ComposerImagePreviewController } from "./hooks/useComposerImagePreview";
@@ -33,6 +34,7 @@ export type ComposerInputProps = {
   inputBlocked: boolean;
   pasting: boolean;
   enterToSend: boolean;
+  steeringShortcut?: ComposerSteeringShortcut;
   runActive: boolean;
   composerAc: CompletionController;
   /**
@@ -75,6 +77,7 @@ export function ComposerInput({
   inputBlocked,
   pasting,
   enterToSend,
+  steeringShortcut,
   runActive,
   composerAc,
   suggestion = null,
@@ -164,7 +167,9 @@ export function ComposerInput({
             if (event.key === "Enter" && event.altKey && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
               event.preventDefault();
               composerAc.close();
-              onSubmit(runActive);
+              // Keep the existing empty-draft Send now path even when the
+              // submit hook disallows steering a draft in this session.
+              onSubmit(runActive && steeringShortcut !== "Enter");
               return;
             }
             if (composerAc.open && event.key === "Escape") {
@@ -229,7 +234,11 @@ export function ComposerInput({
               (enterToSend || event.metaKey || event.ctrlKey)
             ) {
               event.preventDefault();
-              onSubmit();
+              if (steeringShortcut === "Enter" && !event.metaKey && !event.ctrlKey) {
+                onSubmit(true);
+              } else {
+                onSubmit();
+              }
             }
           }}
         />

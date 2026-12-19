@@ -1253,3 +1253,12 @@ New local chats prefer this binding before recent and legacy fallback choices.
 Unavailable/deleted/disabled/unauthenticated or image-only choices fall back
 without rewriting the preference. Explicit drafts and existing chats retain
 their own model. Remote/native-owner chats retain their ownerâ€™s behavior.
+
+## Active reply shortcuts
+
+Conversation settings places **Enter to steer** next to **Enter to send**.
+The optional boolean `enterToSteer` defaults to false. During a steerable reply,
+Enter normally queues a follow-up and Alt+Enter steers. Enabling the preference
+swaps both actions and the steering hint. Turning off Enter to send suspends
+the swap: plain Enter inserts a line break and Ctrl/Cmd+Enter sends. Idle
+sending, Shift+Enter, IME composition and autocomplete keep their usual behavior.
