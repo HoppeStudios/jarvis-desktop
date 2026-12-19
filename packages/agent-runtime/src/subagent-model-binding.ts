@@ -1,3 +1,4 @@
+import { ANTIGRAVITY_API } from "./antigravity.js";
 import { createToolCallIdentity } from "./tool-call-dedupe.js";
 import { accountModelStream, type UsageObserver } from "./request-usage.js";
 import {
@@ -48,6 +49,9 @@ export function subagentModelBinding(opts: {
   // field, which is why the sibling `thinkingLevelMap` override below can
   // share the same object.
   const builtModel = buildProviderModel(opts.provider);
+  if (builtModel.api === ANTIGRAVITY_API) {
+    throw new Error("Antigravity CLI cannot enforce Pi subagent tool restrictions. Select a different delegate model.");
+  }
   const model =
     opts.maxTokens !== undefined
       ? { ...builtModel, maxTokens: opts.maxTokens }

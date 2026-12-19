@@ -349,6 +349,8 @@ export const IPC = {
     remoteHostCreateSession: "pi-desktop/remoteHost/createSession",
     remoteHostSyncProviders: "pi-desktop/remoteHost/syncProviders",
     providersList: "pi-desktop/providers/list",
+    providersAntigravityCatalog: "pi-desktop/providers/antigravityCatalog",
+    providersSubscriptionLimit: "pi-desktop/providers/subscriptionLimit",
     providersReorder: "pi-desktop/providers/reorder",
     providersCreate: "pi-desktop/providers/create",
     providersUpdate: "pi-desktop/providers/update",

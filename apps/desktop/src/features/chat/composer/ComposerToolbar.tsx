@@ -24,6 +24,7 @@ import {
 } from "../../../components/icons";
 import { LiveVoiceControls } from "../../voice/live/LiveVoiceControls";
 import { ComputerUseIndicator } from "../../computer-use/ComputerUseIndicator";
+import { SubscriptionBadge } from "./SubscriptionBadge";
 import { ComposerModelPicker } from "./ComposerModelPicker";
 import type { useComposerModelMenu } from "./hooks/useComposerModelMenu";
 
@@ -194,6 +195,9 @@ export function ComposerToolbar({
       <div className="composer-right">
         {localToolsAllowed ? <ComposerControlSlots side="right" /> : null}
         {contextUsage ? <ContextUsageInspector {...contextUsage} /> : null}
+        {providerId && modelId && (
+          <SubscriptionBadge providerId={providerId} modelId={modelId} running={runActive} />
+        )}
         <ComposerModelPicker
           t={t}
           controller={modelMenu}

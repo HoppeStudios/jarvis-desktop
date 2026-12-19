@@ -2,6 +2,9 @@
 import type { ModelBinding, ThinkingLevel } from "./models.js";
 
 export const OAUTH_AUTH_KIND = "oauth";
+export const ANTIGRAVITY_VENDOR = "google-antigravity";
+export type SubscriptionLimit = { remaining: number; window: string; resetAt?: number };
+export type AntigravityCatalog = { models: ModelBinding[]; connectors: string[] | null };
 
 export type ProviderPublic = {
   id: string;

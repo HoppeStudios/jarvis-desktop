@@ -2624,3 +2624,7 @@ their selections. Choosing Most recently used restores recency. An unavailable
 saved choice remains visible and new chats fall back to a runnable model.
 Regression: `apps/desktop/test/recent-models.test.mjs` and
 `scripts/e2e-new-chat-default-model.mjs`.
+
+## E2E-Antigravity-subscription
+
+In `scripts/e2e-provider-model-layout.mjs` open Add provider, select Google Antigravity and verify the discovered model list and connector names before saving without an API key. In `scripts/e2e-composer-model-selection.mjs` switch models and verify exactly one remaining five-hour percentage changes from 100% to 0%. Usage and discovery are fixture IPC responses, not live account requests.

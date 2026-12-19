@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  ANTIGRAVITY_VENDOR,
   NAMED_ENDPOINT_PRESETS,
   OPENCODE_GO_API_STYLE,
   normalizeApiStyle,
@@ -29,6 +30,7 @@ import { useProviderModels } from "./useProviderModels";
 import { ModelSelectionPanes, useModelSelection } from "./ModelSelectionPanes";
 import { ProviderConnectionFields } from "./ProviderConnectionFields";
 import { useProbeFeedback } from "./useProbeFeedback";
+import { AntigravitySetup } from "./AntigravitySetup";
 import { ServiceChooser } from "./ServiceChooser";
 import { PluginProviderKeySetupForm } from "./PluginProviderKeySetupForm";
 import {
@@ -57,6 +59,7 @@ import { ProviderEndpointGuidance } from "./ProviderEndpointGuidance";
 
 function serviceIdFor(provider?: ProviderPublic | null): string {
   if (!provider) return "";
+  if (provider.vendorKey === ANTIGRAVITY_VENDOR) return ANTIGRAVITY_VENDOR;
   return providerSetupPreset(provider)?.id ?? CUSTOM_SERVICE;
 }
 
@@ -147,6 +150,7 @@ export function ProviderSetupDialog({
   const [apiStyleTouched, setApiStyleTouched] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const chooserOpen = choosing || !service;
+  const antigravity = providerRows.find(row => row.vendorKey === ANTIGRAVITY_VENDOR && !row.ownerPluginId);
 
   useEffect(() => {
     if (editing || !chooserOpen) return;
@@ -208,7 +212,7 @@ export function ProviderSetupDialog({
   // Named add-path waits for a key so picking a vendor does not 401-probe.
   // Editing reuses the stored secret. Custom still probes a valid URL alone.
   const discoveryActive =
-    !pluginCatalogSetup &&
+    service !== ANTIGRAVITY_VENDOR && !pluginCatalogSetup &&
     Boolean(service) &&
     !requiresApiStyleChoice &&
     !baseUrlIssue &&
@@ -577,10 +581,18 @@ export function ProviderSetupDialog({
         </Button>
       </div>
       <ServiceChooser
-        vendors={editing ? null : vendors}
+        vendors={editing ? null : [...(vendors ?? []), {
+          name: "Google Antigravity", vendorId: ANTIGRAVITY_VENDOR, isSubscription: true,
+          loginLabel: "Antigravity CLI · agy", accounts: [],
+        }]}
         current={service}
         onPickService={pickService}
-        onPickSubscription={editing ? undefined : onPickSubscription}
+        onPickSubscription={editing ? undefined : (vendor) => {
+          if (vendor.vendorId === ANTIGRAVITY_VENDOR) {
+            setService(ANTIGRAVITY_VENDOR);
+            setChoosing(false);
+          } else onPickSubscription?.(vendor);
+        }}
         showClassifiers={!editing}
         pluginProviders={editing ? [] : pluginProviderOptions}
         onPickPluginProvider={editing ? undefined : onPickPluginProvider}
@@ -613,7 +625,10 @@ export function ProviderSetupDialog({
         aria-labelledby="provider-setup-title"
         onClick={(event) => event.stopPropagation()}
       >
-        {chooserOpen ? chooserView : pluginCatalogSetup ? (
+        {chooserOpen ? chooserView : service === ANTIGRAVITY_VENDOR ? (
+          <AntigravitySetup existing={provider ?? antigravity} onClose={onClose}
+            saving={saving} setSaving={setSaving} onSaved={onSaved} />
+        ) : pluginCatalogSetup ? (
           provider ? (
             <PluginProviderKeySetupForm
               provider={provider}
