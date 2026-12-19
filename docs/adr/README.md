@@ -457,6 +457,7 @@ git history.
 | installer-setup-contract | [Explicit local installation setup](installer-setup-contract.md) | Implemented candidate |
 | jarvis-computer-interface | [Jarvis native computer interface and approximate chat lookup](jarvis-computer-interface.md) | Implementation candidate |
 | jarvis-live-coordinator | [Jarvis Live coordinator](jarvis-live-coordinator.md) | Implementation candidate |
+| jarvis-native-coordination-and-phone | [Native Jarvis coordination and phone administration](jarvis-native-coordination-and-phone.md) | Implementation candidate |
 | seven-day-chat-archive | [Four-week inactivity archive](seven-day-chat-archive.md) | Implemented candidate |
 
 | deferred-running-session-project-move | [Defer running-session project moves to the durable turn boundary](deferred-running-session-project-move.md) | Implementation candidate |

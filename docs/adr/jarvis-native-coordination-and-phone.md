@@ -1,6 +1,8 @@
-# Native Jarvis coordination and phone administration
+# ADR: Native Jarvis coordination and phone administration
 
-Status: Implementation candidate; not deployed
+## Status
+
+Implementation candidate; not deployed
 
 ## Context
 
