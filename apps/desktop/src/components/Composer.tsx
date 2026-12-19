@@ -13,6 +13,8 @@ import type {
   PermissionMode,
 } from "@pi-desktop/shared";
 import {
+  ANTIGRAVITY_VENDOR,
+  antigravitySelection,
   KEYBOARD_SHORTCUTS,
   imageGenerationBindings,
   initialThinkingLevelForBinding,
@@ -413,7 +415,9 @@ export function Composer({
     discovered: providers.flatMap((candidate) => providerModels[candidate.id] ?? []),
   });
   const provider = providers.find(candidate => candidate.id === selectedModel.providerId);
-  const modelId = selectedModel.modelId;
+  const antigravity = !remoteSession && provider?.vendorKey === ANTIGRAVITY_VENDOR && selectedModel.modelId
+    ? antigravitySelection(provider.models, selectedModel.modelId) : undefined;
+  const modelId = antigravity?.binding.id ?? selectedModel.modelId;
   const selectedModelCatalog = provider ? providerModels[provider.id] : undefined;
   const catalogThinkingProvider = thinkingProviderForModel(
     provider,
@@ -444,6 +448,7 @@ export function Composer({
         thinkingProvider?.supportedThinkingLevels,
       );
   const sessionThinkingLevel =
+    antigravity?.legacyLevel ??
     activeSession?.thinkingLevel ??
     (!activeSession ? draftConfiguration?.thinkingLevel : undefined) ??
     draftThinkingLevel;

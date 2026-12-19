@@ -2220,7 +2220,7 @@ sklm: {
     "modelCatalogUpdated": "Catalogue de modèles mis à jour",
     "modelCatalogUpdateFailed": "Impossible de mettre à jour le catalogue de modèles",
     "modelsFetchHint": "Liste de modèles indisponible. Ajoutez un identifiant manuellement.",
-    antigravityAccount: "Utilise votre compte agy et ses connecteurs MCP activés. En mode planification, les demandes d’autorisations supplémentaires sont refusées.",
+    antigravityAccount: "Utilise votre compte agy et ses connecteurs MCP activés. En mode Agent, Tout autoriser peut approuver des demandes ponctuelles en lecture seule. Les protections d’Antigravity restent actives.",
     subscriptionRemaining: "Quota restant",
     subscriptionWeekly: "Hebdomadaire",
     subscriptionFiveHour: "5 heures",

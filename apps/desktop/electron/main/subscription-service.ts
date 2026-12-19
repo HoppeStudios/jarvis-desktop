@@ -1,4 +1,4 @@
-import type { ProviderPublic, SubscriptionLimit } from "@pi-desktop/shared";
+import { antigravitySelection, type ProviderPublic, type SubscriptionLimit } from "@pi-desktop/shared";
 import { antigravityUsage } from "./antigravity.ts";
 import { resolveCodexRequestAuth } from "./live-voice/auth-resolver.ts";
 import type { VendorOAuth } from "./oauth";
@@ -47,6 +47,7 @@ export function subscriptionReader(oauth: Pick<VendorOAuth, "resolveAuth">) {
     const raw = await cached.read;
     if (vendor === "openai-codex") return codexLimit(raw, modelId);
     if (vendor === "anthropic") return claudeLimit(raw, modelId);
-    return antigravityLimit(raw, modelId, provider.models.find(model => model.id === modelId)?.alias);
+    const binding = antigravitySelection(provider.models, modelId)?.binding;
+    return antigravityLimit(raw, binding?.id ?? modelId, binding?.alias);
   };
 }

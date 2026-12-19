@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { antigravityExecutable, cliEnvironment } from "@pi-desktop/agent-runtime/antigravity-cli";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
-import type { ModelBinding } from "@pi-desktop/shared";
+import { groupAntigravityModels, type ModelBinding } from "@pi-desktop/shared";
 
 const run = promisify(execFile);
 
@@ -26,14 +26,13 @@ export function parseModels(output: string): ModelBinding[] {
     const match = /^([a-z0-9][a-z0-9._:/-]{0,127})\t+([^\x00-\x1f]{1,120})$/i.exec(line.trim());
     if (!match) continue;
     const [, id, alias] = match;
-    // Effort is part of the CLI model ID. Never send a second override.
     models.set(id, {
       id, alias, contextWindow: 0, maxTokens: 0, thinkingLevels: [], defaultThinkingLevel: null,
       supportsImages: false, supportsDocuments: false,
     });
   }
   if (!models.size) throw new Error("No Antigravity models available. Check agy login.");
-  return [...models.values()];
+  return groupAntigravityModels([...models.values()]);
 }
 
 export async function antigravityModels() {

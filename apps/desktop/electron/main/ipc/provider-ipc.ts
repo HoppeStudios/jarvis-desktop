@@ -9,6 +9,7 @@ import {
   type ProviderReorderInput,
   type ProviderPublic,
   ANTIGRAVITY_VENDOR,
+  groupAntigravityModels,
   type OAuthRespondInput,
 } from "@pi-desktop/shared";
 import { OAUTH_AUTH_KIND, type VendorOAuth } from "../oauth";
@@ -514,8 +515,18 @@ export function registerProviderIpc({
       };
 
       if (provider?.vendorKey === ANTIGRAVITY_VENDOR) {
-        const bindings = req.source === "cache" ? provider.models ?? [] : await antigravityModels();
-        return { models: bindings.map(model => decorate({ modelId: model.id, displayName: model.alias ?? model.id })) };
+        const bindings = req.source === "cache" ? groupAntigravityModels(provider.models ?? []) : await antigravityModels();
+        return { models: bindings.map(model => {
+          const reasoning = model.thinkingLevels.some(level => level !== "off");
+          return {
+            ...decorate({ modelId: model.id, displayName: model.alias ?? model.id }),
+            displayName: model.alias ?? model.id,
+            reasoning,
+            supportedThinkingLevels: model.thinkingLevels,
+            modalities: { input: ["text"], output: ["text"] },
+            capabilities: reasoning ? ["text", "reasoning"] : ["text"],
+          };
+        }) };
       }
 
       /*

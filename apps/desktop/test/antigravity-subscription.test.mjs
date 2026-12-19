@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { antigravitySelection } from "@pi-desktop/shared";
 import { enabledConnectors, parseModels } from "../electron/main/antigravity.ts";
 import { antigravityLimit, claudeLimit, codexLimit } from "../electron/main/subscription-limit.ts";
 import { subscriptionReader } from "../electron/main/subscription-service.ts";
@@ -95,10 +96,23 @@ test("Claude shows shared and selected-family windows without leaking the other 
   assert.deepEqual(claudeLimit({ ...data, five_hour: invalid, seven_day_opus: invalid }, "claude-opus").windows, [weekly]);
 });
 
-test("CLI discovery keeps exact IDs, filters disabled connectors and omits command details", () => {
-  const [model] = parseModels("Fetching models...\r\ngemini-4-neon-low\tGemini Neon (Low)\r\n");
-  assert.equal(model.id, "gemini-4-neon-low");
-  assert.equal(model.alias, "Gemini Neon (Low)");
+test("CLI discovery groups reasoning variants and retains exact Orchestrator routes", () => {
+  const models = parseModels([
+    "Fetching models...", "gemini-4-neon-high\tGemini Neon (High)", "gemini-4-neon-low\tGemini Neon (Low)",
+    "gemini-4-neon-xhigh\tGemini Neon (XHigh)", "claude-opus-5-5-medium\tClaude Opus 5.5 (Medium)",
+    "claude-opus-5-5-high\tClaude Opus 5.5 (High)", "fixture-orchestrator\tOrchestrator (Opus)",
+    "unrelated-high\tUnrelated High",
+  ].join("\r\n"));
+  assert.deepEqual(models.map(({ id, alias, thinkingLevels, defaultThinkingLevel }) =>
+    [id, alias, thinkingLevels, defaultThinkingLevel]), [
+    ["gemini-4-neon", "Gemini Neon", ["low", "high", "xhigh"], "high"],
+    ["claude-opus-5-5", "Claude Opus 5.5", ["medium", "high"], "medium"],
+    ["fixture-orchestrator", "Orchestrator (Opus)", ["off"], null],
+    ["unrelated-high", "Unrelated High", ["off"], null],
+  ]);
+  assert.deepEqual(antigravitySelection(models, "gemini-4-neon-low"), { binding: models[0], legacyLevel: "low" });
+  assert.equal(antigravitySelection(models, "gemini-4-neon-max"), undefined);
+  assert.equal(antigravitySelection(models, "unadvertised-orchestrator"), undefined);
   assert.throws(() => parseModels("error"));
   assert.deepEqual(enabledConnectors("Name Type Status\nnotes stdio enabled private-command\nother http disabled https://private"), ["notes"]);
 });

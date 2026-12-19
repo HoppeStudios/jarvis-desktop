@@ -2202,7 +2202,7 @@ sklm: {
     modelsFallbackNote: "该服务仅有已配置的模型可用。",
     modelsLoading: "正在获取模型列表…",
     modelsFetchHint: "模型列表不可用，可手动添加 ID。",
-    antigravityAccount: "使用已登录的 agy 账号和启用的 MCP 连接器。聊天以规划模式运行，拒绝额外权限请求。",
+    antigravityAccount: "使用已登录的 agy 账号和启用的 MCP 连接器。在代理模式下，「允许所有操作」可一次性批准只读请求。Antigravity 自身的保护机制仍然有效。",
     subscriptionRemaining: "订阅剩余额度",
     subscriptionWeekly: "每周",
     subscriptionFiveHour: "5 小时",

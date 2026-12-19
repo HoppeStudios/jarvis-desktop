@@ -8,7 +8,7 @@ const i18n = createInstance();
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import type { ModelInfo, ProviderPublic, SessionThinkingLevel } from "@pi-desktop/shared";
+import { groupAntigravityModels, type ModelInfo, type ProviderPublic, type SessionThinkingLevel } from "@pi-desktop/shared";
 import { useComposerModelMenu } from "../../apps/desktop/src/features/chat/composer/hooks/useComposerModelMenu";
 import { useAppStore } from "./fixtures/composer-model-selection-store";
 
@@ -33,12 +33,14 @@ const provider: ProviderPublic = {
   enabled: true,
   authKind: "none",
   hasSecret: false,
-  models: [
+  models: groupAntigravityModels([
     { id: "model-c", contextWindow: 32000, maxTokens: 4000, thinkingLevels: [], defaultThinkingLevel: null },
     { id: "model-d", contextWindow: 32000, maxTokens: 4000, thinkingLevels: [], defaultThinkingLevel: null },
-    { id: "model-a", contextWindow: 32_000, maxTokens: 4_000, thinkingLevels: ["low", "high"], defaultThinkingLevel: "high" },
-    { id: "model-b", contextWindow: 32_000, maxTokens: 4_000, thinkingLevels: ["low", "high"], defaultThinkingLevel: "high" },
-  ],
+    ...["model-a", "model-b"].flatMap(id => ["high", "low"].map(level => ({
+      id: id + "-" + level, alias: id + " (" + level + ")", contextWindow: 32_000, maxTokens: 4_000,
+      thinkingLevels: [], defaultThinkingLevel: null,
+    }))),
+  ]),
   supportsReasoning: true,
   supportedThinkingLevels: ["low", "high"],
   createdAt: "2026-01-01T00:00:00.000Z",
@@ -178,6 +180,10 @@ globalThis.composerModelSelectionProbe = async () => {
   }
 
   const switchedLevel = document.querySelector(".selected-thinking-level")?.textContent?.trim() ?? "";
+  const menuLevels = globalThis.composerModelSelectionController!.thinkingMenuLevels;
+  if (menuLevels.join(",") !== "omit,low,high" || !document.querySelector(".composer-model-reasoning")) {
+    throw new Error("Antigravity variants must share the model's supported reasoning bar");
+  }
   await globalThis.composerModelSelectionController!.commitThinkingLevel("low");
   await settle();
   const recentStyle = getComputedStyle(modelRows()[0]);
