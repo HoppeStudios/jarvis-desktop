@@ -1175,8 +1175,9 @@ fixtures; do not use a user's running instance.
 - Type fixture text only through the isolated renderer DOM. Query metadata,
   switch to another fixture chat and verify the inactive cache still blocks
   emptiness. Restore/clear the draft, switch away and verify an empty result.
-  Focus an empty fixture editor through page-local focus emulation and verify
-  busy status. No fixture draft is submitted as a message.
+  Focus an empty fixture editor and verify it remains idle. Dispatch a real
+  renderer composition event and verify busy status until it ends, even before
+  text exists. No fixture draft is submitted as a message.
 - Check replies contain counts only. Unit coverage additionally checks unknown
   readers, attachment-only and whitespace drafts, thrown readers, nonce reuse,
   owner mismatch, malformed counts, document invalidation and timeouts.

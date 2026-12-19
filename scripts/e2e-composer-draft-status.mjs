@@ -92,12 +92,30 @@ try {
   await select(second.session.id);
   await blur();
   assert.equal((await status()).empty, true, "cleared draft leaves no hidden nonempty slot");
-  await renderer.run(() => document.querySelector(".composer-input").focus());
-  assert((await status()).busyEditors > 0, "local page focus is busy even before text is serialized");
+  phase = "focused empty editor";
+  assert.equal(await renderer.run(() => {
+    const editor = document.querySelector(".composer-input");
+    editor.focus();
+    return document.activeElement === editor;
+  }), true, "fixture has page-local focus");
+  const focused = await status();
+  assert.equal(focused.busyEditors, 0, "focus without a draft is not busy");
+  assert.equal(focused.empty, true);
+  phase = "active composition";
+  await renderer.run(() => document.querySelector(".composer-input").dispatchEvent(
+    new CompositionEvent("compositionstart", { bubbles: true }),
+  ));
+  const composing = await status();
+  assert.equal(composing.busyEditors, 1, "IME blocks before text exists");
+  assert.equal(composing.empty, false);
+  await renderer.run(() => document.querySelector(".composer-input").dispatchEvent(
+    new CompositionEvent("compositionend", { bubbles: true }),
+  ));
+  assert.equal((await status()).empty, true, "an empty editor is idle after IME finishes");
   await blur();
   const detail = await invoke("session/get", [{ id: firstId, messageLimit: 10 }]);
   assert.equal(detail.session.messages.length, 0, "draft was never submitted");
-  console.log("PASS composer status: native MCP, live text, inactive cache, restore/clear, busy focus, no draft text or submission");
+  console.log("PASS composer status: native MCP, drafts, idle focus, active IME, no draft disclosure or submission");
 } catch (error) {
   throw new Error(`${phase}: ${error.message}\nIsolated app diagnostics: ${stderr}`, { cause: error });
 } finally {

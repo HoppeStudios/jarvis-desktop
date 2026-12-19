@@ -177,8 +177,9 @@ export function useComposerDraft({
     [draftKeyRef.current, renderedDraftKeyRef.current], () => {
       const element = ref.current;
       if (!element) return "unknown";
-      if (composingRef.current || pendingPrefillRef.current || element.getAttribute("aria-busy") === "true" ||
-          element.contains(document.activeElement)) return "busy";
+      // Focus alone carries no draft. In-progress IME, prefill and file work
+      // still block even before text or attachment references exist.
+      if (composingRef.current || pendingPrefillRef.current || element.getAttribute("aria-busy") === "true") return "busy";
       return readEditorValue(element).length || fileReferencesRef.current.length ? "nonempty" : "empty";
     }), []);
   const workspacePathRef = useRef(workspacePath);
