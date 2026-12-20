@@ -129,29 +129,20 @@ pub fn record_write(
 pub fn record_grep_file(
     ctx: Option<&HashlineContext<'_>>,
     canonical_path: &Path,
-    display_path: &str,
-    matched_lines: Option<&[u64]>,
-) -> Option<(String, String)> {
-    let bytes = std::fs::read(canonical_path).ok()?;
-    if looks_binary_bytes(&bytes) {
-        return None;
-    }
-    let file = normalize_file(&bytes);
+    file: &NormalizedFile,
+    matched_lines: &[u32],
+) -> String {
     let tag = tag_of_lf_text(&file.text);
     if let Some(ctx) = ctx {
-        let seen = match matched_lines {
-            Some(lines) => Some(lines.iter().map(|n| *n as u32).collect()),
-            None => Some(BTreeSet::new()),
-        };
         ctx.store.record(
             ctx.session_id,
             &canonical_key(canonical_path),
-            &file,
+            file,
             &tag,
-            seen,
+            Some(matched_lines.iter().copied().collect()),
         );
     }
-    Some((display_path.to_string(), tag))
+    tag
 }
 
 pub fn attach_tags(mut out: Value, tags: Map<String, Value>) -> Value {
