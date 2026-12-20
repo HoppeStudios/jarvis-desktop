@@ -26,9 +26,11 @@ use crate::workspace::{
     resolve_tool_path_with_external, simple_canonicalize, ContainedRoots, ToolRoot,
 };
 
+mod content_search;
+#[cfg(test)]
+mod content_search_tests;
 #[cfg(test)]
 mod file_lease_tests;
-mod grep_rg;
 pub mod hashline;
 pub mod ignore_rules;
 mod image_dimensions;
@@ -1062,109 +1064,6 @@ pub fn effective_timeout_ms(tool_name: &str, timeout_ms: Option<u64>) -> Option<
     }
 }
 
-struct ScannedLine {
-    text: String,
-    /// The line was longer than the cap and got cut.
-    clipped: bool,
-}
-
-/// Line reader that never materializes more than the per-line cap.
-///
-/// `read_to_string` (and `BufRead::read_until`) would pull a whole minified
-/// bundle or sourcemap into memory just to throw almost all of it away, and
-/// that is precisely the file shape the agent hits most often.
-struct LineReader<R: BufRead> {
-    reader: R,
-}
-
-impl LineReader<BufReader<File>> {
-    fn open(path: &Path) -> std::io::Result<Self> {
-        Ok(Self {
-            reader: BufReader::with_capacity(64 * 1024, File::open(path)?),
-        })
-    }
-}
-
-impl<R: BufRead> LineReader<R> {
-    /// Peek the buffered head of the stream and decide whether it is binary,
-    /// without consuming anything. Cheaper than a second open, and it keeps
-    /// Grep from matching lossy garbage inside object files.
-    fn looks_binary(&mut self) -> bool {
-        let Ok(head) = self.reader.fill_buf() else {
-            return false;
-        };
-        if head.is_empty() {
-            return false;
-        }
-        let sample = &head[..head.len().min(4096)];
-        if sample.contains(&0) {
-            return true;
-        }
-        // UTF-8 continuation bytes are >= 0x80, so text in any language stays
-        // well under the threshold.
-        let non_printable = sample
-            .iter()
-            .filter(|byte| **byte < 9 || (**byte > 13 && **byte < 32))
-            .count();
-        non_printable * 10 > sample.len() * 3
-    }
-
-    /// Next line with its trailing newline (and CR) stripped, clipped to
-    /// `max_chars`. `Ok(None)` marks end of input.
-    fn next_line(&mut self, max_chars: usize) -> std::io::Result<Option<ScannedLine>> {
-        // Cap the raw read at the widest UTF-8 encoding of the char budget so
-        // the char clip below never has to split a multi-byte sequence.
-        let max_bytes = max_chars.saturating_mul(4);
-        let mut buf: Vec<u8> = Vec::new();
-        let mut clipped = false;
-        let mut saw_input = false;
-        loop {
-            let chunk = match self.reader.fill_buf() {
-                Ok(chunk) => chunk,
-                Err(error) if error.kind() == ErrorKind::Interrupted => continue,
-                Err(error) => return Err(error),
-            };
-            if chunk.is_empty() {
-                break;
-            }
-            saw_input = true;
-            let newline = chunk.iter().position(|byte| *byte == b'\n');
-            let take = newline.unwrap_or(chunk.len());
-            let room = max_bytes.saturating_sub(buf.len());
-            if take > room {
-                buf.extend_from_slice(&chunk[..room]);
-                clipped = true;
-            } else {
-                buf.extend_from_slice(&chunk[..take]);
-            }
-            self.reader
-                .consume(newline.map(|idx| idx + 1).unwrap_or(take));
-            if newline.is_some() {
-                break;
-            }
-        }
-        if !saw_input {
-            return Ok(None);
-        }
-        if buf.last() == Some(&b'\r') {
-            buf.pop();
-        }
-        let text = String::from_utf8_lossy(&buf).into_owned();
-        let (text, char_clipped) = clip_chars(text, max_chars);
-        Ok(Some(ScannedLine {
-            text,
-            clipped: clipped || char_clipped,
-        }))
-    }
-}
-
-pub(super) fn clip_chars(text: String, max_chars: usize) -> (String, bool) {
-    match text.char_indices().nth(max_chars) {
-        Some((idx, _)) => (text[..idx].to_string(), true),
-        None => (text, false),
-    }
-}
-
 /// Fast line count without parsing content — counts newline bytes in 64KB
 /// chunks. The cost is one sequential pass (~2ms for 10MB on SSD). A trailing
 /// line without a final newline still counts as one line.
@@ -1292,7 +1191,7 @@ struct FileToolPaths<'a> {
 }
 
 /// Run a synchronous file-tool body on Tokio's blocking pool so a long
-/// traversal, read, or rg child wait cannot occupy an async worker (#1071).
+/// traversal or content search cannot occupy an async worker (#1071).
 async fn run_file_tool(
     paths: FileToolPaths<'_>,
     tool_name: &str,
@@ -1313,8 +1212,8 @@ async fn run_file_tool(
     let tool_name = tool_name.to_string();
     let args = args.clone();
     let hashline = hashline.map(|ctx| (ctx.session_id.to_string(), ctx.store.clone()));
-    #[cfg(test)]
-    let test_rg = grep_rg::current_test_rg();
+    // A dropped tool request should stop a blocking search at its next checkpoint.
+    let (progress, _search_lifetime) = oneshot::channel::<()>();
     tokio::task::spawn_blocking(move || {
         // Dropping the transport future does not stop this closure. It must
         // retain the lease until the actual filesystem body has returned.
@@ -1335,10 +1234,6 @@ async fn run_file_tool(
                 )
                 .map_err(|e| hashline::ToolError::new("TOOL_FAILED", e))?;
         }
-        // The test rg override is thread-local; carry it onto the blocking
-        // thread for the duration of the body.
-        #[cfg(test)]
-        let _test_rg = test_rg.map(grep_rg::install_test_rg);
         let hashline = hashline.as_ref().map(|(id, store)| HashlineContext {
             session_id: id,
             store,
@@ -1349,8 +1244,15 @@ async fn run_file_tool(
             "Read" => tool_read(workspace, roots, args, allow_external_paths, hashline)
                 .map_err(Into::into),
             "Glob" => tool_glob(workspace, roots, args, allow_external_paths).map_err(Into::into),
-            "Grep" => tool_grep(workspace, roots, args, allow_external_paths, hashline)
-                .map_err(Into::into),
+            "Grep" => tool_grep(
+                workspace,
+                roots,
+                args,
+                allow_external_paths,
+                hashline,
+                &progress,
+            )
+            .map_err(Into::into),
             "Write" => tool_write(
                 workspace,
                 roots,
@@ -2270,6 +2172,7 @@ fn candidate_files(
     scoped: bool,
     include: Option<&globset::GlobSet>,
     max_files: usize,
+    stop: impl Fn() -> bool,
 ) -> (Vec<PathBuf>, bool) {
     if search_root.is_file() {
         if ignore_rules::is_sensitive_path(search_root) {
@@ -2286,7 +2189,10 @@ fn candidate_files(
     }
 
     let mut walker = WalkBuilder::new(search_root);
-    walker.hidden(false).git_ignore(true);
+    walker
+        .hidden(false)
+        .git_ignore(true)
+        .add_custom_ignore_filename(".rgignore");
     if scoped {
         walker.parents(false);
     }
@@ -2294,8 +2200,14 @@ fn candidate_files(
     let mut candidates: Vec<(PathBuf, SystemTime)> = Vec::new();
     let mut capped = false;
     for entry in walker.build().flatten() {
+        if stop() {
+            capped = true;
+            break;
+        }
         let path = entry.path();
-        if !path.is_file() {
+        if !entry.file_type().is_some_and(|kind| kind.is_file())
+            || ignore_rules::is_sensitive_path(path)
+        {
             continue;
         }
         let relative = path.strip_prefix(search_root).unwrap_or(path);
@@ -2362,6 +2274,7 @@ fn tool_glob(
         scoped,
         Some(&set),
         GLOB_MAX_LIMIT * 8,
+        || false,
     );
     let mut matches: Vec<String> = Vec::new();
     let mut bytes = 0_usize;
@@ -2398,6 +2311,7 @@ fn tool_grep(
     args: &Value,
     allow_external_paths: bool,
     hashline: Option<&HashlineContext<'_>>,
+    progress: &oneshot::Sender<()>,
 ) -> Result<Value, (String, String)> {
     let root = require_workspace(workspace)?;
     let pattern = args
@@ -2443,133 +2357,32 @@ fn tool_grep(
         .map(|v| v.min(BUDGET_SEARCH.max_lines as u64) as usize)
         .filter(|v| *v > 0)
         .unwrap_or(GREP_DEFAULT_HEAD_LIMIT);
-    let include_pattern = args
-        .get("include")
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|p| !p.is_empty());
-    let case_insensitive = args
-        .get("caseInsensitive")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-
     let ignore_root = if root_kind == ToolRoot::Workspace {
         root
     } else {
         search_dir.as_path()
     };
-
-    // Prefer a system `rg` when one is installed (Codex's search default).
-    // The result shape, budgets, newest-first order, and scoped-ignore rule
-    // stay host-defined; a missing or failing binary falls through.
-    if let Some(value) = grep_rg::try_system_rg(grep_rg::SystemGrep {
-        pattern,
-        search_dir: &search_dir,
-        workspace_root: root,
-        ignore_root,
-        root_kind,
-        scoped,
-        include: include_pattern,
-        mode,
-        case_insensitive,
-        head_limit,
-    }) {
-        return Ok(mint_grep_tags(
-            root,
-            roots,
-            allow_external_paths,
-            mode,
-            value,
-            hashline,
-        ));
-    }
-
-    let (files, mut truncated) = candidate_files(
+    let clock = content_search::Clock::new(progress);
+    let (files, capped) = candidate_files(
         &search_dir,
         ignore_root,
         scoped,
         include.as_ref(),
         GREP_MAX_CANDIDATE_FILES,
+        || clock.stopped(),
     );
-
-    let mut hits: Vec<Value> = Vec::new();
-    let mut counts: Vec<Value> = Vec::new();
-    let mut matched_files: Vec<String> = Vec::new();
-    let mut total_matches = 0_usize;
-    let mut clipped_lines = 0_usize;
-    let mut bytes = 0_usize;
-    'files: for path in &files {
-        let Ok(mut reader) = LineReader::open(path) else {
-            continue;
-        };
-        // Skipped rather than lossily decoded: a regex over mangled bytes
-        // produces hits nobody can act on.
-        if reader.looks_binary() {
-            continue;
-        }
-        let shown = display_tool_path(root_kind, root, path);
-        let mut line_no = 0_usize;
-        let mut file_matches = 0_usize;
-        // A read error mid-file is treated as end of file: partial matches from
-        // what was readable beat dropping the file entirely.
-        while let Ok(Some(line)) = reader.next_line(MAX_LINE_CHARS) {
-            line_no += 1;
-            if !re.is_match(&line.text) {
-                continue;
-            }
-            file_matches += 1;
-            total_matches += 1;
-            if line.clipped {
-                clipped_lines += 1;
-            }
-            match mode {
-                "content" => {
-                    // 48 bytes covers the JSON envelope of one hit.
-                    bytes += shown.len() + line.text.len() + 48;
-                    if hits.len() >= head_limit || bytes > BUDGET_SEARCH.max_bytes {
-                        truncated = true;
-                        break 'files;
-                    }
-                    hits.push(json!({
-                        "path": shown,
-                        "line": line_no,
-                        "text": line.text,
-                    }));
-                }
-                // One hit settles it; no reason to read the rest of the file.
-                "filesWithMatches" => break,
-                _ => {}
-            }
-        }
-        if file_matches == 0 {
-            continue;
-        }
-        matched_files.push(shown.clone());
-        if mode == "count" {
-            counts.push(json!({ "path": shown, "count": file_matches }));
-        }
-        if mode != "content" && matched_files.len() >= head_limit {
-            truncated = true;
-            break;
-        }
-    }
-
-    Ok(mint_grep_tags(
+    Ok(content_search::Search {
         root,
+        root_kind,
         roots,
         allow_external_paths,
-        mode,
-        grep_output(
-            mode,
-            hits,
-            counts,
-            matched_files,
-            total_matches,
-            clipped_lines,
-            truncated,
-        ),
         hashline,
-    ))
+        regex: &re,
+        mode,
+        head_limit,
+        clock,
+    }
+    .run(files, capped, search_dir.is_file()))
 }
 
 pub(super) fn grep_output(
@@ -2615,70 +2428,6 @@ pub(super) fn grep_output(
         out["notice"] = json!(notes.join("; "));
     }
     out
-}
-
-fn mint_grep_tags(
-    root: &Path,
-    roots: &ContainedRoots,
-    allow_external_paths: bool,
-    mode: &str,
-    out: Value,
-    hashline: Option<&HashlineContext<'_>>,
-) -> Value {
-    use std::collections::BTreeMap;
-    let mut per_file: BTreeMap<String, Option<Vec<u64>>> = BTreeMap::new();
-    match mode {
-        "content" => {
-            if let Some(matches) = out.get("matches").and_then(|v| v.as_array()) {
-                for hit in matches {
-                    let Some(path) = hit.get("path").and_then(|v| v.as_str()) else {
-                        continue;
-                    };
-                    let line = hit.get("line").and_then(|v| v.as_u64());
-                    let entry = per_file
-                        .entry(path.to_string())
-                        .or_insert_with(|| Some(Vec::new()));
-                    if let (Some(list), Some(line)) = (entry.as_mut(), line) {
-                        list.push(line);
-                    }
-                }
-            }
-        }
-        "filesWithMatches" => {
-            if let Some(files) = out.get("files").and_then(|v| v.as_array()) {
-                for file in files {
-                    if let Some(path) = file.as_str() {
-                        per_file.insert(path.to_string(), Some(Vec::new()));
-                    }
-                }
-            }
-        }
-        "count" => {
-            if let Some(counts) = out.get("counts").and_then(|v| v.as_array()) {
-                for row in counts {
-                    if let Some(path) = row.get("path").and_then(|v| v.as_str()) {
-                        per_file.insert(path.to_string(), Some(Vec::new()));
-                    }
-                }
-            }
-        }
-        _ => {}
-    }
-    let mut tags = serde_json::Map::new();
-    for (display, lines) in per_file {
-        let Ok((resolved, _)) =
-            resolve_tool_path_with_external(root, roots, &display, allow_external_paths)
-        else {
-            continue;
-        };
-        let matched = lines.as_deref();
-        if let Some((path, tag)) =
-            hashline::record_grep_file(hashline, &resolved, &display, matched)
-        {
-            tags.insert(path, json!(tag));
-        }
-    }
-    hashline::attach_tags(out, tags)
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -3672,7 +3421,7 @@ pub fn builtin_tool_defs() -> Value {
             "name": "Grep",
             "description": format!(
                 "Search file contents by regex, results ordered by file modification time (newest first). \
-                 Uses the system's `rg` when installed, otherwise an in-process searcher; the result shape is the same. \
+                 Directory scans skip files over 2 MiB. Name a file directly for up to 32 MiB. Check notice for incomplete scans. \
                  `path` may name one file or a directory tree. \
                  Returns at most `headLimit` matches (default {}, hard budget {}KB) and cuts matching lines at \
                  {} characters. Scope with `path` and `include` rather than filtering shell `grep`/`rg` output; use \
@@ -5103,91 +4852,8 @@ mod tests {
             .contains("headLimit"));
     }
 
-    fn write_fake_rg(dir: &std::path::Path, script: &str) -> std::path::PathBuf {
-        #[cfg(windows)]
-        {
-            let path = dir.join("rg.cmd");
-            std::fs::write(&path, script.replace('\n', "\r\n")).unwrap();
-            path
-        }
-        #[cfg(not(windows))]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let path = dir.join("rg");
-            std::fs::write(&path, format!("#!/bin/sh\n{script}")).unwrap();
-            let mut perms = std::fs::metadata(&path).unwrap().permissions();
-            perms.set_mode(0o755);
-            std::fs::set_permissions(&path, perms).unwrap();
-            path
-        }
-    }
-
     #[tokio::test]
-    async fn grep_uses_injected_rg_when_present() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("a.txt"), "needle in workspace\n").unwrap();
-        let fake_dir = tempfile::tempdir().unwrap();
-        let rg = write_fake_rg(
-            fake_dir.path(),
-            if cfg!(windows) {
-                "@echo off\necho {\"type\":\"match\",\"data\":{\"path\":{\"text\":\"from-rg.txt\"},\"line_number\":1,\"lines\":{\"text\":\"hello from rg\"}}}\nexit /b 0\n"
-            } else {
-                "printf '%s\\n' '{\"type\":\"match\",\"data\":{\"path\":{\"text\":\"from-rg.txt\"},\"line_number\":1,\"lines\":{\"text\":\"hello from rg\"}}}'\n"
-            },
-        );
-        let _guard = grep_rg::install_test_rg(rg);
-        let result = execute_tool(
-            Some(dir.path()),
-            None,
-            "Grep",
-            &serde_json::json!({ "pattern": "needle" }),
-            5_000,
-        )
-        .await;
-        assert!(result.ok, "grep failed: {:?}", result.content);
-        assert_eq!(result.content["count"].as_u64(), Some(1));
-        assert_eq!(
-            result.content["matches"][0]["path"].as_str(),
-            Some("from-rg.txt")
-        );
-        assert_eq!(
-            result.content["matches"][0]["text"].as_str(),
-            Some("hello from rg")
-        );
-    }
-
-    #[tokio::test]
-    async fn grep_falls_back_when_rg_exits_with_error() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("a.txt"), "needle in workspace\n").unwrap();
-        let fake_dir = tempfile::tempdir().unwrap();
-        let rg = write_fake_rg(
-            fake_dir.path(),
-            if cfg!(windows) {
-                "@echo off\nexit /b 2\n"
-            } else {
-                "exit 2\n"
-            },
-        );
-        let _guard = grep_rg::install_test_rg(rg);
-        let result = execute_tool(
-            Some(dir.path()),
-            None,
-            "Grep",
-            &serde_json::json!({ "pattern": "needle" }),
-            5_000,
-        )
-        .await;
-        assert!(result.ok, "grep failed: {:?}", result.content);
-        assert_eq!(result.content["count"].as_u64(), Some(1));
-        assert_eq!(result.content["matches"][0]["path"].as_str(), Some("a.txt"));
-    }
-
-    #[tokio::test]
-    async fn grep_system_rg_honors_scoped_ignore_and_head_limit() {
-        let Some(rg) = super::shell::find_user_program("rg") else {
-            return;
-        };
+    async fn grep_honors_scoped_ignore_and_head_limit() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join(".ignore"), "node_modules\n").unwrap();
         std::fs::create_dir_all(dir.path().join("node_modules/pkg")).unwrap();
@@ -5199,7 +4865,6 @@ mod tests {
         let body: String = (0..50).map(|_| "needle\n").collect();
         std::fs::write(dir.path().join("many.txt"), body).unwrap();
 
-        let _guard = grep_rg::install_test_rg(rg);
         let unscoped = execute_tool(
             Some(dir.path()),
             None,
