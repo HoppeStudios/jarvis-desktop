@@ -141,7 +141,7 @@ export class CodexChatBridge implements RemoteBackend {
     await this.loadBindings();
     this.enabled = true;
     void this.refresh().catch(() => undefined);
-    this.timer = setInterval(() => void this.refresh().catch(() => undefined), 2500);
+    this.timer = setInterval(() => void this.refresh().catch(() => undefined), 30_000);
     this.timer.unref?.();
   }
 
@@ -271,7 +271,7 @@ export class CodexChatBridge implements RemoteBackend {
       let changed = false;
       let cursor: string | undefined;
       do {
-      const page = await this.request("thread/list", { limit: 100, sortDirection: "desc", archived: false,
+      const page = await this.request("thread/list", { limit: this.allListed ? 20 : 100, sortKey: "updated_at", sortDirection: "desc", archived: false,
         ...(cursor ? { cursor } : {}) });
       for (const thread of page.data ?? []) {
         if (!this.threads.has(thread.id) || this.threads.get(thread.id)?.updatedAt !== thread.updatedAt ||
