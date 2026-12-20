@@ -267,7 +267,19 @@ export type ModelBinding = {
    * signature. Absent preserves the adapter default; explicit false overrides
    * any published endpoint metadata.
    */
+  /**
+   * Whether Anthropic Messages requests may replay thinking blocks without a
+   * signature. Absent preserves the adapter default; explicit false overrides
+   * any published endpoint metadata.
+   */
   allowEmptyThinkingSignature?: boolean;
+  /**
+   * Explicit thinking-level → provider effort mapping for this model, applied
+   * over the catalog's map when the session launches. A string sends that
+   * effort on the wire; null disables the level's mapping. Absent keeps the
+   * catalog/compatibility defaults.
+   */
+  thinkingLevelMap?: Partial<Record<ThinkingLevel, string | null>>;
 };
 
 export const MODEL_MODALITIES = ["text", "image", "audio", "video", "pdf"] as const;

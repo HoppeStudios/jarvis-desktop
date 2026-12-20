@@ -103,6 +103,7 @@ export function modelConfigWithBinding(
         | "supportsDocuments"
         | "nativeWebSearch"
         | "allowEmptyThinkingSignature"
+        | "thinkingLevelMap"
       >
     | null,
 ): ModelConfig {
@@ -158,6 +159,15 @@ export function modelConfigWithBinding(
       thinkingLevelMap[level] == null
     ) {
       thinkingLevelMap[level] = level;
+    }
+  }
+  // The stored binding owns the wire mapping: an explicit per-level effort
+  // (or null to disable one) overrides the catalog's map for this model.
+  if (binding.thinkingLevelMap) {
+    for (const [level, effort] of Object.entries(binding.thinkingLevelMap)) {
+      const key = level as keyof typeof thinkingLevelMap;
+      if (effort === null) delete thinkingLevelMap[key];
+      else thinkingLevelMap[key] = effort;
     }
   }
   const publishedContextWindow = model.source === "generic"
