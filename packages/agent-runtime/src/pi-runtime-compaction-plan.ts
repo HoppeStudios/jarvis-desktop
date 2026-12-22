@@ -1,3 +1,4 @@
+import { extractFileLedger } from "./compaction-file-context.js";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { estimateContextTokens, estimateTokens } from "./pi-runtime-estimates.js";
 import {
@@ -228,9 +229,9 @@ export function collectMessageFileOperations(
     const path = fileOperationPath(block.arguments);
     if (!path) continue;
     switch (block.name) {
-      case "read": fileOps.read.add(path); break;
-      case "write": fileOps.written.add(path); break;
-      case "edit": fileOps.edited.add(path); break;
+      case "read": fileOps.read.delete(path); fileOps.read.add(path); break;
+      case "write": fileOps.written.delete(path); fileOps.written.add(path); break;
+      case "edit": fileOps.edited.delete(path); fileOps.edited.add(path); break;
     }
   }
 }
@@ -244,6 +245,11 @@ function collectFileOperations(
   const fileOps = createFileOperations();
   if (previousCompactionIndex >= 0) {
     const previous = entries[previousCompactionIndex];
+    if (previous?.type === "compaction") {
+      const legacy = extractFileLedger(previous.summary);
+      for (const path of legacy.readFiles) fileOps.read.add(path);
+      for (const path of legacy.modifiedFiles) fileOps.edited.add(path);
+    }
     const details = previous?.type === "compaction" ? previous.details : undefined;
     if (details && typeof details === "object" && !Array.isArray(details)) {
       const record = details as Record<string, unknown>;
@@ -280,7 +286,7 @@ export function prepareCompaction(
       ? pathEntries[previousCompactionIndex]
       : undefined;
     const previousSummary = previousCompaction?.type === "compaction"
-      ? previousCompaction.summary
+      ? extractFileLedger(previousCompaction.summary).summary
       : undefined;
     const virtualRetainedEntries: Entry[] = previousCompaction?.type === "compaction"
       ? previousCompaction.retainedTail.map((message, index) => ({

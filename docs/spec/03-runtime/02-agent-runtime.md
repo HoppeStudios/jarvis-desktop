@@ -747,7 +747,7 @@ window it tries exactly one reduced input (tool results cut to a short prefix,
 thinking dropped, no message removed). If even that input does not fit, the range
 is split into contiguous chunks that each do: at most 16 requests, each carrying
 the previous chunk's summary through pi's update-the-summary prompt, with the
-range's file list appended on the last one, and the checkpoint reports the summed
+range's file inventory collected on the last one (never appended inline), and the checkpoint reports the summed
 usage of the requests that produced it. A budget therefore decides how many
 requests a summary takes, not whether the model is asked at all (ADR 0302); only
 an empty range, or one past that request bound, still gives up on the summary
@@ -793,7 +793,7 @@ checkpoint's `readFiles` / `modifiedFiles` and the `<read-files>` section of a
 summary were always empty (D618). Codex-shaped compaction folds pi's retained
 tail into that same summary, and the runtime records file operations from the
 folded tail as well, so a file touched only inside the recent-token window
-still appears in the checkpoint lists and summary tags. The stored tool call keeps
+still appears in the checkpoint inventory. The stored tool call keeps
 the argument spelling the model sent, because `normalizeToolParams` folds
 alias names only when the call executes (D273). The collector therefore reads
 the path from `path` or from the same aliases (`file_path`, `filepath`,
@@ -801,6 +801,37 @@ the path from `path` or from the same aliases (`file_path`, `filepath`,
 Calls on an assistant that stopped with `error`, `aborted`, or `deferred` are
 not counted: pi returns before executing them, and the rebuilt context drops
 the same turns, so they never read or changed a file.
+
+Checkpoint summaries are rebuilt, not appended: completed or superseded state is
+removed while task goals, unresolved constraints, blockers and next steps remain.
+The installed summary has a hard ceiling of **10,000 estimated text tokens**
+(the shared CJK-aware estimator), including split-turn separators, recovery
+notices and generated pointers. Generated text gets at most 9,500 tokens total;
+a split history/prefix shares that allowance, and chained chunks replace the
+running summary rather than concatenate outputs. Provider output limits are
+also capped. An incomplete/output-limited or oversized response gets one tighter
+rewrite from the original source (60% allowance), with usage summed and Stop
+honoured. If it still cannot fit, compaction fails without slicing critical
+state or replacing the existing checkpoint. A fallback likewise never truncates
+the carried narrative to force it under this ceiling; if it cannot fit, the
+original transcript/checkpoint remains authoritative and failure is reported.
+
+Read/modified inventories are extracted from legacy inline tags as well as
+opaque checkpoint details, deduplicated (modifications supersede reads), and
+rebuilt in **session scratch/compaction-context.md**, not in the main summary.
+Only a compact lazy pointer enters model context; the Markdown is never
+automatically inlined into either the continuation or subsequent summary prompt.
+The inventory is a bounded recent projection, not a complete audit: at most
+2,000 estimated tokens including Markdown/JSON path escaping and omission
+notice, newest modifications first. Exact unfinished-work paths still belong in
+the narrative; full historical operations remain in the durable transcript.
+Bounded lists remain in opaque details for restart/crash recovery. The file is
+atomically overwritten on every installed compaction (including fallback and
+fresh-window); no-files summaries have no pointer. File write failure prevents
+host checkpoint append; append failure rolls back the file and leaves active
+context unchanged. Restart rebuilds the projection from the persisted checkpoint,
+repairing an interrupted write/append sequence. A session with inventory but no
+accessible scratch root fails safely rather than emitting an unusable pointer.
 
 A delegate (§5f) runs the same derivation against its own resolved model and
 compacts at its own turn boundaries, without a durable checkpoint chain of

@@ -80,7 +80,7 @@ export type CompactResult = {
   details?: unknown;
 };
 
-export type CompactionErrorCode = "aborted" | "summarization_failed";
+export type CompactionErrorCode = "aborted" | "summarization_failed" | "summary_oversized";
 
 export class CompactionError extends Error {
   constructor(

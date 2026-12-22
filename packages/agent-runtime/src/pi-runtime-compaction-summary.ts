@@ -12,6 +12,8 @@ import type {
   Usage,
 } from "@earendil-works/pi-ai";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import { boundedFileLedger, extractFileLedger, GENERATED_SUMMARY_TOKENS } from "./compaction-file-context.js";
+import { estimatePromptTextTokens } from "./compaction-summary-input.js";
 import { addSummaryUsage } from "./compaction-summary-input.js";
 import { convertToLlm, serializeConversation, textFromContent } from "./pi-runtime-messages.js";
 import type {
@@ -135,10 +137,13 @@ async function requestSummary(
     callbacks?: RetryCallbacks;
     prompt?: string;
     outputRatio?: number;
+    outputBudget?: number;
+    repairAttempt?: boolean;
   },
   models: Models,
 ): Promise<Result<{ text: string; usage: Usage }>> {
   const maxTokens = Math.min(
+    options.outputBudget ?? GENERATED_SUMMARY_TOKENS,
     Math.floor((options.outputRatio ?? MAX_SUMMARY_TOKENS) * reserveTokens),
     model.maxTokens > 0 ? model.maxTokens : Number.POSITIVE_INFINITY,
   );
@@ -151,9 +156,9 @@ async function requestSummary(
   const conversation = serializeConversation(convertToLlm(messages));
   let promptText = `<conversation>\n${conversation}\n</conversation>\n\n`;
   if (options.previousSummary) {
-    promptText += `<previous-summary>\n${options.previousSummary}\n</previous-summary>\n\n`;
+    promptText += `<previous-summary>\n${extractFileLedger(options.previousSummary).summary}\n</previous-summary>\n\n`;
   }
-  promptText += summaryPrompt;
+  promptText += summaryPrompt + `\n\nRebuild within ${maxTokens} tokens. Preserve task goals, critical unfinished constraints, blockers and next steps. Never emit read-files/modified-files inventories; these are maintained separately. Remove obsolete and duplicate state.`;
   const context: Context = {
     systemPrompt: SUMMARY_SYSTEM_PROMPT,
     messages: [{
@@ -198,7 +203,7 @@ async function requestSummary(
       ),
     };
   }
-  if (response.stopReason === "aborted") {
+  if (response.stopReason === "aborted" || options.signal?.aborted) {
     return {
       ok: false,
       error: new CompactionError("aborted", response.errorMessage || `${errorLabel} aborted`),
@@ -217,16 +222,24 @@ async function requestSummary(
   // (thinking blocks are excluded). An empty checkpoint would look like a
   // successful compaction while silently discarding working context.
   const text = textFromContent(response.content);
+  if (response.stopReason === "length" || estimatePromptTextTokens(extractFileLedger(text).summary) > (options.outputBudget ?? GENERATED_SUMMARY_TOKENS)) {
+    if (options.repairAttempt) {
+      return { ok: false, error: new CompactionError("summary_oversized", "Summary remained incomplete or oversized after a bounded rewrite; original context retained") };
+    }
+    // Rewrite from the original source, not a possibly cut-off draft. Never slice critical state.
+    const repaired = await requestSummary(messages, model, reserveTokens, {
+      ...options, repairAttempt: true,
+      outputBudget: Math.max(1, Math.floor(Math.min(options.outputBudget ?? GENERATED_SUMMARY_TOKENS, maxTokens) * 0.6)),
+    }, models);
+    if (!repaired.ok) return repaired;
+    return { ok: true, value: { text: repaired.value.text, usage: addSummaryUsage(response.usage, repaired.value.usage)! } };
+  }
   if (!text.trim()) {
-    const limited =
-      response.stopReason === "length"
-        ? " (output limited before any summary text)"
-        : "";
     return {
       ok: false,
       error: new CompactionError(
         "summarization_failed",
-        `${errorLabel} failed: empty summary text${limited}`,
+        `${errorLabel} failed: empty summary text`,
       ),
     };
   }
@@ -261,17 +274,9 @@ function compactFileOperations(fileOps: CompactionPreparation["fileOps"]): {
 } {
   const modified = new Set([...fileOps.edited, ...fileOps.written]);
   return {
-    readFiles: [...fileOps.read].filter((path) => !modified.has(path)).sort(),
-    modifiedFiles: [...modified].sort(),
+    readFiles: [...fileOps.read].filter((path) => !modified.has(path)),
+    modifiedFiles: [...modified],
   };
-}
-
-function formatFileOperations(readFiles: string[], modifiedFiles: string[]): string {
-  const sections = [
-    ...(readFiles.length ? [`<read-files>\n${readFiles.join("\n")}\n</read-files>`] : []),
-    ...(modifiedFiles.length ? [`<modified-files>\n${modifiedFiles.join("\n")}\n</modified-files>`] : []),
-  ];
-  return sections.length ? `\n\n${sections.join("\n\n")}` : "";
 }
 
 export async function compact(
@@ -287,14 +292,15 @@ export async function compact(
   let summary: string;
   let usage: Usage | undefined;
   if (preparation.isSplitTurn && preparation.turnPrefixMessages.length > 0) {
-    let history = "No prior history.";
+    let history = preparation.previousSummary ? extractFileLedger(preparation.previousSummary).summary : "No prior history.";
     let historyUsage: Usage | undefined;
-    if (preparation.messagesToSummarize.length > 0) {
+    if (preparation.messagesToSummarize.length > 0 || preparation.previousSummary) {
       const result = await requestSummary(
         preparation.messagesToSummarize,
         model,
         preparation.settings.reserveTokens,
         {
+          outputBudget: Math.floor(GENERATED_SUMMARY_TOKENS / 2),
           ...(preparation.previousSummary ? { previousSummary: preparation.previousSummary } : {}),
           ...(customInstructions ? { customInstructions } : {}),
           ...(thinkingLevel ? { thinkingLevel } : {}),
@@ -316,6 +322,7 @@ export async function compact(
         prompt: TURN_PREFIX_PROMPT,
         errorLabel: "Turn prefix summarization",
         outputRatio: 0.5,
+        outputBudget: Math.floor(GENERATED_SUMMARY_TOKENS / 2),
         ...(thinkingLevel ? { thinkingLevel } : {}),
         ...(retry ? { retry } : {}),
         ...(callbacks ? { callbacks } : {}),
@@ -346,7 +353,12 @@ export async function compact(
     usage = result.value.usage;
   }
   const { readFiles, modifiedFiles } = compactFileOperations(preparation.fileOps);
-  summary += formatFileOperations(readFiles, modifiedFiles);
+  const extracted = extractFileLedger(summary);
+  summary = extracted.summary;
+  if (estimatePromptTextTokens(summary) > GENERATED_SUMMARY_TOKENS) {
+    return { ok: false, error: new CompactionError("summary_oversized", "Combined summary exceeded the checkpoint budget; original context retained") };
+  }
+  const ledger = boundedFileLedger({ readFiles: [...readFiles, ...extracted.readFiles], modifiedFiles: [...modifiedFiles, ...extracted.modifiedFiles] });
   return {
     ok: true,
     value: {
@@ -354,7 +366,7 @@ export async function compact(
       tokensBefore: preparation.tokensBefore,
       ...(usage ? { usage } : {}),
       retainedTail: preparation.retainedTail,
-      details: { readFiles, modifiedFiles },
+      details: ledger,
     },
   };
 }

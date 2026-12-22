@@ -1,4 +1,7 @@
 import { createServer, type ServerResponse } from "node:http";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AgentEventEnvelope, UiMessage } from "@pi-desktop/shared";
 import { DesktopAgentRuntime } from "./runtime.js";
@@ -78,7 +81,10 @@ async function fixture(history: UiMessage[] = [], usage: WireUsage = highUsage, 
       contextWindow: 100_000, maxTokens: 8_192,
     },
   };
+  const scratchDir = await mkdtemp(join(tmpdir(), "pi-usage-compaction-"));
+  cleanups.push(() => rm(scratchDir, { recursive: true, force: true }));
   const runtime = new DesktopAgentRuntime({
+    scratchDir,
     sessionId: "usage-fixture", mode: "agent", provider, history, thinkingLevel: "off",
     compactionStrategy: "fresh_window",
     commandShell: { id: "bash", label: "Bash", dialect: "posix", available: true, isDefault: true },
