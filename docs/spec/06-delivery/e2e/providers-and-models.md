@@ -1167,11 +1167,24 @@ with only Host API controlled. Running-turn configuration remains queued.
   7. Repeat with a provider fixture that returns Bedrock's
      `prompt is too long: N tokens > M maximum` once.
   8. Run a turn where the model calls `new_context` well below the hard budget.
-  9. Invoke `/compact` manually while idle.
+  9. Invoke `/compact` manually while idle. Repeat with a restored legacy checkpoint
+     containing thousands of inline read/modified paths; compact, restart and
+     compact again. Repeat with oversized/output-limited summary responses and
+     injected context-file/host-append failures.
   10. Use a saved non-OAuth Responses endpoint whose catalog-owned window is
       1,050,000, whose discovery record reports 500,000, and whose output cap
       is 128,000. Report 400,000 occupied tokens and submit a follow-up.
 - **Expected**:
+  - Repeated compactions keep at most 10,000 estimated summary tokens, including
+    split/chunk-generated tails; unfinished goals and constraints survive. File
+    inventories move to bounded session `compaction-context.md` (2,000 estimated
+    tokens including Windows path escaping), with only one lazy pointer in the
+    summary and no inventory automatically reloaded into model context. Restart
+    repairs the projection from durable details. A bounded tighter rewrite is
+    tried for oversized/incomplete outputs; a second failure leaves the prior
+    checkpoint intact. File-write failure never appends a checkpoint; append
+    failure restores the prior Markdown. No-files summaries have no pointer.
+    Automated runtime coverage: `bounded-compaction.test.ts`.
   - The summary request of every checkpoint carries the session's own
     conversation identity: on the Responses-shaped providers
     (`openai-responses`, `openai-codex-responses`) the outgoing payload keeps

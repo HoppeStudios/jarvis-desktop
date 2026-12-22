@@ -1,3 +1,4 @@
+import { boundedFileLedger, extractFileLedger, restoreCheckpointContext, stageCheckpointContext } from "./compaction-file-context.js";
 import { appendLocalFileReferenceContext } from "@pi-desktop/shared";
 import { buildJobTools } from "./background-job-tools.js";
 import {
@@ -2256,7 +2257,7 @@ export class DesktopAgentRuntime {
     }
     this.fullEntries = this.historyToEntries(entryHistory, boundaryId);
     this.uniqueToolCalls = createToolCallIdentity(this.fullEntries.map((entry) => entry.message));
-    this.activeCompaction = opts.compaction;
+    this.activeCompaction = restoreCheckpointContext(opts.compaction, this.scratchDir);
     this.delegationChains.hydrate(
       rebuildChainsFromTranscript(this.transcriptHistory),
     );
@@ -8204,15 +8205,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
   }
 
   private checkpointDetails(preparation: ShapedPreparation) {
-    return {
-      readFiles: [...preparation.fileOps.read].sort(),
-      modifiedFiles: [
-        ...new Set([
-          ...preparation.fileOps.written,
-          ...preparation.fileOps.edited,
-        ]),
-      ].sort(),
-    };
+    return boundedFileLedger({ readFiles: [...preparation.fileOps.read], modifiedFiles: [...preparation.fileOps.written, ...preparation.fileOps.edited] });
   }
 
   private createCheckpoint(
@@ -8277,10 +8270,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     tailScale = 1,
   ): ContextCompactionRecord {
     const previousSummary = preparation.previousSummary
-      ? boundedText(
-          preparation.previousSummary,
-          Math.min(COMPACTION_FALLBACK_MAX_SUMMARY_CHARS, maxSummaryChars),
-        )
+      ? extractFileLedger(preparation.previousSummary).summary
       : COMPACTION_FALLBACK_NO_SUMMARY;
     const continuation =
       retentionMode === "active_turn"
@@ -8478,23 +8468,28 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     ) {
       return "oversized";
     }
-    // The composer would otherwise keep showing the last pre-compaction
-    // request's usage until another request reports one (#2015). The estimate
-    // rides in the opaque details so it survives a reload like the generation.
-    checkpoint = {
-      ...checkpoint,
-      details: {
-        ...(isRecord(checkpoint.details) ? checkpoint.details : {}),
-        contextTokens: compactedBudget.tokens,
-      },
-    };
+    let rollback: (() => void) | undefined;
     try {
+      if (this.compactionAborted) throw new Error("Context compaction was stopped");
+      const staged = stageCheckpointContext(checkpoint, this.scratchDir);
+      checkpoint = staged.checkpoint;
+      rollback = staged.rollback;
+      const finalBudget = this.contextBudget(this.liveSessionContext(checkpoint).messages);
+      if (mustFitSafeBudget && finalBudget.tokens >= finalBudget.hardLimit) {
+        rollback();
+        return "oversized";
+      }
+      checkpoint = {
+        ...checkpoint,
+        details: { ...(isRecord(checkpoint.details) ? checkpoint.details : {}), contextTokens: finalBudget.tokens },
+      };
       await this.host.call("session.appendCompaction", {
         sessionId: this.sessionId,
         compaction: checkpoint,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      try { rollback?.(); } catch (rollbackError) { this.emitCompactionFailure(reason, checkpoint.tokensBefore, `File context rollback failed: ${String(rollbackError)}`); return "failed"; }
       this.emitCompactionFailure(reason, checkpoint.tokensBefore, message);
       return "failed";
     }
@@ -8870,7 +8865,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
         tokensBefore: preparation.value.tokensBefore,
         message: result.error.message,
         failureReason: "summary_provider",
-        recoverable: result.error.code !== "aborted",
+        recoverable: result.error.code !== "aborted" && result.error.code !== "summary_oversized",
       };
     }
 

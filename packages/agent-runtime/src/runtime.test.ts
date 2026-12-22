@@ -8849,7 +8849,8 @@ describe("DesktopAgentRuntime per-turn context protection", () => {
         return undefined;
       }),
     };
-    const runtime = createRuntime({
+    const scratchDir = await mkdtemp(join(tmpdir(), "pi-file-context-"));
+    const runtime = createRuntime({ scratchDir,
       compactionStrategy: "summary",
       thinkingLevel: "off",
       provider: {
@@ -8925,6 +8926,7 @@ describe("DesktopAgentRuntime per-turn context protection", () => {
       ]);
     } finally {
       await runtime.dispose();
+    await rm(scratchDir, { recursive: true, force: true });
     }
   });
 
@@ -9181,9 +9183,7 @@ describe("DesktopAgentRuntime per-turn context protection", () => {
       new AbortController().signal,
     );
     expect(summary.ok).toBe(true);
-    expect(summary.value.summary).toContain(
-      "<modified-files>\nsrc/b.ts\n</modified-files>",
-    );
+    expect(summary.value.summary).not.toContain("<modified-files>");
     expect(summary.value.details.modifiedFiles).toEqual(["src/b.ts"]);
     await runtime.dispose();
   });
@@ -9344,12 +9344,8 @@ describe("DesktopAgentRuntime per-turn context protection", () => {
     expect(summary.ok).toBe(true);
     expect(summary.value.details.readFiles).toEqual(["src/a.txt"]);
     expect(summary.value.details.modifiedFiles).toEqual(["src/b.ts", "src/c.ts"]);
-    expect(summary.value.summary).toContain(
-      "<read-files>\nsrc/a.txt\n</read-files>",
-    );
-    expect(summary.value.summary).toContain(
-      "<modified-files>\nsrc/b.ts\nsrc/c.ts\n</modified-files>",
-    );
+    expect(summary.value.summary).not.toContain("<read-files>");
+    expect(summary.value.summary).not.toContain("<modified-files>");
     await runtime.dispose();
   });
 
@@ -9867,7 +9863,8 @@ describe("DesktopAgentRuntime per-turn context protection", () => {
       }),
       onNotification: vi.fn(() => () => {}),
     };
-    const runtime = createRuntime({
+    const scratchDir = await mkdtemp(join(tmpdir(), "pi-file-context-"));
+    const runtime = createRuntime({ scratchDir,
       host,
       onEvent,
       provider: {
@@ -9927,6 +9924,7 @@ describe("DesktopAgentRuntime per-turn context protection", () => {
       expect(requests).toBe(13);
     } finally {
       await runtime.dispose();
+    await rm(scratchDir, { recursive: true, force: true });
     }
   });
 
@@ -14298,7 +14296,8 @@ describe("compaction fallback retention (#827)", () => {
 
   it("keeps the real recent window when an automatic summary fails", async () => {
     const host = { call: vi.fn().mockResolvedValue(undefined) };
-    const runtime = createRuntime({ host });
+    const scratchDir = await mkdtemp(join(tmpdir(), "pi-file-context-"));
+    const runtime = createRuntime({ scratchDir, host });
     (runtime as any).fullEntries = [
       messageEntry("user-1", null, userNote("start the migration", 1), 0),
       messageEntry("assistant-1", "user-1", assistantNote("I mapped the schema.", 2), 1),
@@ -14356,11 +14355,13 @@ describe("compaction fallback retention (#827)", () => {
         .map((message: any) => message.content[0].text),
     ).toEqual(["CREATE TABLE projects (id TEXT)"]);
     await runtime.dispose();
+    await rm(scratchDir, { recursive: true, force: true });
   });
 
   it("restores the same window for a completed turn without inventing a request", async () => {
     const host = { call: vi.fn().mockResolvedValue(undefined) };
-    const runtime = createRuntime({ host });
+    const scratchDir = await mkdtemp(join(tmpdir(), "pi-file-context-"));
+    const runtime = createRuntime({ scratchDir, host });
     (runtime as any).fullEntries = [
       messageEntry("user-1", null, userNote("start the migration", 1), 0),
       messageEntry("assistant-1", "user-1", assistantNote("I mapped the schema.", 2), 1),
@@ -14398,6 +14399,7 @@ describe("compaction fallback retention (#827)", () => {
     // as a request the next task still has to answer (#563, #224).
     expect(replayed.at(-1).role).toBe("assistant");
     await runtime.dispose();
+    await rm(scratchDir, { recursive: true, force: true });
   });
 
   it("summarizes a range no single prompt can carry instead of skipping it", async () => {
