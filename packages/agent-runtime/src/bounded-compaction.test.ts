@@ -99,14 +99,22 @@ describe("bounded compaction user path", () => {
     expect(Reflect.get(f.runtime, "activeCompaction")).toBeUndefined();
   });
 
-  it("rejects oversized or output-limited summaries without truncating goals or installing a fallback", async () => {
+  it("rejects oversized or structureless summaries without truncating goals or installing a fallback", async () => {
     const f = await fixture(oldCheckpoint());
-    for (const result of [response(summary + " unfinished".repeat(5000)), response(summary, "length")]) {
+    for (const result of [response(summary + " unfinished".repeat(5000)), response("prose with no checkpoint structure", "length")]) {
       f.complete.mockResolvedValue(result);
       await expect(f.runtime.compactManually()).rejects.toMatchObject({ errorCode: "CONTEXT_COMPACTION_FAILED" });
       expect(f.checkpoints).toHaveLength(0);
       expect(Reflect.get(f.runtime, "activeCompaction").id).toBe("old-checkpoint");
     }
+  });
+
+  it("accepts a cut summary that still carries the prescribed structure", async () => {
+    const f = await fixture(oldCheckpoint());
+    f.complete.mockResolvedValue(response(`${summary}\n- cut mid`, "length"));
+    await f.runtime.compactManually();
+    expect(f.complete).toHaveBeenCalledTimes(1);
+    expect(f.checkpoints[0].summary).toContain("Never delete user data");
   });
 
   it("rewrites an oversized response once with a tighter budget and preserves unfinished constraints", async () => {

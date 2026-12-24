@@ -9,6 +9,7 @@ import type {
   RetryCallbacks,
   RetryPolicy,
   SimpleStreamOptions,
+  ThinkingBudgets,
   Usage,
 } from "@earendil-works/pi-ai";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
@@ -123,6 +124,84 @@ Summarize the prefix to provide context for the retained suffix:
 Be concise. Focus on what's needed to understand the kept suffix.`;
 
 const MAX_SUMMARY_TOKENS = 0.8;
+/** Reasoning is triage for a prescribed format, not the answer; keep it far below the text budget. */
+const SUMMARY_THINKING_BUDGETS: ThinkingBudgets = { minimal: 256, low: 512, medium: 1024, high: 1024 };
+/** Descending bounded rewrites when a summary is cut or oversized. Never slices critical state. */
+const REWRITE_LADDER = [0.6, 0.35, 0.2];
+/** Share of the model's hard output cap a summary may request, so it can self-terminate. */
+const SUMMARY_CAP_RATIO = 0.5;
+/** Input tokens per chunk when one budgeted generation cannot cover the whole range. */
+const CHUNK_INPUT_TOKENS = 12_000;
+const CHUNK_SUMMARY_TOKENS = 3_000;
+
+/** A cut summary is still a checkpoint when it started the prescribed structure and fits the budget. */
+function isUsableTruncation(text: string, budget: number): boolean {
+  const trimmed = text.trim();
+  return Boolean(trimmed) && estimatePromptTextTokens(trimmed) <= budget && trimmed.includes("## ");
+}
+
+/** Drop only a line cut mid-sentence; a complete trailing line is kept. */
+function dropPartialTailLine(text: string): string {
+  const newline = text.lastIndexOf("\n");
+  if (newline < 0) return text;
+  const tail = text.slice(newline + 1);
+  return /[.)\]`:"']\s*$/.test(tail) ? text : text.slice(0, newline).trimEnd();
+}
+
+/** Split a range into chunks that each fit one budgeted generation. */
+function chunkMessages(messages: AgentMessage[], limit: number): AgentMessage[][] {
+  const chunks: AgentMessage[][] = [];
+  let current: AgentMessage[] = [];
+  let tokens = 0;
+  for (const message of messages) {
+    const cost = estimatePromptTextTokens(serializeConversation(convertToLlm([message])));
+    if (current.length > 0 && tokens + cost > limit) { chunks.push(current); current = []; tokens = 0; }
+    current.push(message);
+    tokens += cost;
+  }
+  if (current.length > 0) chunks.push(current);
+  return chunks;
+}
+
+/** One budgeted generation per chunk; a single merge only when the parts still overflow. */
+async function chunkedSummary(
+  chunks: AgentMessage[][],
+  model: Model<Api>,
+  reserveTokens: number,
+  models: Models,
+  customInstructions: string | undefined,
+  thinkingLevel: RuntimeThinkingLevel | undefined,
+  retry: RetryPolicy | undefined,
+  callbacks: RetryCallbacks | undefined,
+  signal: AbortSignal | undefined,
+): Promise<Result<{ text: string; usage: Usage }>> {
+  const parts: string[] = [];
+  let usage: Usage | undefined;
+  for (const chunk of chunks) {
+    const result = await requestSummary(chunk, model, reserveTokens, {
+      outputBudget: CHUNK_SUMMARY_TOKENS,
+      ...(customInstructions ? { customInstructions } : {}),
+      ...(thinkingLevel ? { thinkingLevel } : {}),
+      ...(retry ? { retry } : {}),
+      ...(callbacks ? { callbacks } : {}),
+      ...(signal ? { signal } : {}),
+    }, models);
+    if (!result.ok) return result;
+    parts.push(result.value.text);
+    usage = addSummaryUsage(usage, result.value.usage);
+  }
+  const joined = parts.join("\n\n---\n\n");
+  if (estimatePromptTextTokens(joined) <= GENERATED_SUMMARY_TOKENS) return { ok: true, value: { text: joined, usage: usage! } };
+  return requestSummary([], model, reserveTokens, {
+    prompt: UPDATE_SUMMARY_PROMPT,
+    previousSummary: joined,
+    ...(customInstructions ? { customInstructions } : {}),
+    ...(thinkingLevel ? { thinkingLevel } : {}),
+    ...(retry ? { retry } : {}),
+    ...(callbacks ? { callbacks } : {}),
+    ...(signal ? { signal } : {}),
+  }, models);
+}
 
 async function requestSummary(
   messages: AgentMessage[],
@@ -139,7 +218,7 @@ async function requestSummary(
     prompt?: string;
     outputRatio?: number;
     outputBudget?: number;
-    repairAttempt?: boolean;
+    attempt?: number;
   },
   models: Models,
 ): Promise<Result<{ text: string; usage: Usage }>> {
@@ -147,10 +226,13 @@ async function requestSummary(
   if (model.api === ANTIGRAVITY_API) {
     return { ok: false, error: new CompactionError("summarization_failed", "Select a non-agent model for compaction.") };
   }
+  const hardCap = model.maxTokens > 0 ? model.maxTokens : Number.POSITIVE_INFINITY;
   const maxTokens = Math.min(
     options.outputBudget ?? GENERATED_SUMMARY_TOKENS,
     Math.floor((options.outputRatio ?? MAX_SUMMARY_TOKENS) * reserveTokens),
-    model.maxTokens > 0 ? model.maxTokens : Number.POSITIVE_INFINITY,
+    hardCap,
+    // Requesting the whole hard cap leaves no room to self-terminate, so every summary is cut.
+    Math.max(1, Math.floor(hardCap * SUMMARY_CAP_RATIO)),
   );
   const basePrompt = options.prompt ?? (options.previousSummary
     ? UPDATE_SUMMARY_PROMPT
@@ -175,7 +257,7 @@ async function requestSummary(
   const requestOptions: SimpleStreamOptions = {
     maxTokens,
     ...(model.reasoning && options.thinkingLevel && options.thinkingLevel !== "off"
-      ? { reasoning: options.thinkingLevel }
+      ? { reasoning: options.thinkingLevel, thinkingBudgets: SUMMARY_THINKING_BUDGETS }
       : {}),
     ...(options.signal ? { signal: options.signal } : {}),
     cacheRetention: "none",
@@ -227,14 +309,25 @@ async function requestSummary(
   // (thinking blocks are excluded). An empty checkpoint would look like a
   // successful compaction while silently discarding working context.
   const text = textFromContent(response.content);
-  if (response.stopReason === "length" || estimatePromptTextTokens(extractFileLedger(text).summary) > (options.outputBudget ?? GENERATED_SUMMARY_TOKENS)) {
-    if (options.repairAttempt) {
-      return { ok: false, error: new CompactionError("summary_oversized", "Summary remained incomplete or oversized after a bounded rewrite; original context retained") };
+  const summaryText = extractFileLedger(text).summary;
+  if (response.stopReason === "length" || estimatePromptTextTokens(summaryText) > maxTokens) {
+    // A cut that still carries the prescribed structure is a usable checkpoint; one that never
+    // started, or that overflows the budget, is not. Rejecting every cut discarded working context.
+    if (isUsableTruncation(summaryText, maxTokens)) {
+      return { ok: true, value: { text: dropPartialTailLine(summaryText), usage: response.usage } };
+    }
+    const rung = options.attempt ?? 0;
+    if (rung >= REWRITE_LADDER.length) {
+      return {
+        ok: false,
+        error: new CompactionError("summary_oversized",
+          `Summary remained incomplete or oversized after ${REWRITE_LADDER.length} bounded rewrites (stop=${response.stopReason}, budget=${maxTokens}, produced=${estimatePromptTextTokens(summaryText)} tokens); original context retained`),
+      };
     }
     // Rewrite from the original source, not a possibly cut-off draft. Never slice critical state.
     const repaired = await requestSummary(messages, model, reserveTokens, {
-      ...options, repairAttempt: true,
-      outputBudget: Math.max(1, Math.floor(Math.min(options.outputBudget ?? GENERATED_SUMMARY_TOKENS, maxTokens) * 0.6)),
+      ...options, attempt: rung + 1,
+      outputBudget: Math.max(1, Math.floor(maxTokens * REWRITE_LADDER[rung])),
     }, models);
     if (!repaired.ok) return repaired;
     return { ok: true, value: { text: repaired.value.text, usage: addSummaryUsage(response.usage, repaired.value.usage)! } };
@@ -339,23 +432,32 @@ export async function compact(
     summary = `${history}\n\n---\n\n**Turn Context (split turn):**\n\n${prefix.value.text}`;
     usage = addSummaryUsage(historyUsage, prefix.value.usage);
   } else {
-    const result = await requestSummary(
-      preparation.messagesToSummarize,
-      model,
-      preparation.settings.reserveTokens,
-      {
-        ...(preparation.previousSummary ? { previousSummary: preparation.previousSummary } : {}),
-        ...(customInstructions ? { customInstructions } : {}),
-        ...(thinkingLevel ? { thinkingLevel } : {}),
-        ...(retry ? { retry } : {}),
-        ...(callbacks ? { callbacks } : {}),
-        ...(signal ? { signal } : {}),
-      },
-      models,
-    );
-    if (!result.ok) return result;
-    summary = result.value.text;
-    usage = result.value.usage;
+    const chunks = chunkMessages(preparation.messagesToSummarize, CHUNK_INPUT_TOKENS);
+    if (chunks.length > 1) {
+      const chunked = await chunkedSummary(chunks, model, preparation.settings.reserveTokens, models,
+        customInstructions, thinkingLevel, retry, callbacks, signal);
+      if (!chunked.ok) return chunked;
+      summary = chunked.value.text;
+      usage = chunked.value.usage;
+    } else {
+      const result = await requestSummary(
+        preparation.messagesToSummarize,
+        model,
+        preparation.settings.reserveTokens,
+        {
+          ...(preparation.previousSummary ? { previousSummary: preparation.previousSummary } : {}),
+          ...(customInstructions ? { customInstructions } : {}),
+          ...(thinkingLevel ? { thinkingLevel } : {}),
+          ...(retry ? { retry } : {}),
+          ...(callbacks ? { callbacks } : {}),
+          ...(signal ? { signal } : {}),
+        },
+        models,
+      );
+      if (!result.ok) return result;
+      summary = result.value.text;
+      usage = result.value.usage;
+    }
   }
   const { readFiles, modifiedFiles } = compactFileOperations(preparation.fileOps);
   const extracted = extractFileLedger(summary);
