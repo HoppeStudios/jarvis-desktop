@@ -31,6 +31,7 @@ import { matchesExpectedTurnId } from "./turn-target.js";
 import { applyNodeNetworkProxy } from "./node-proxy.js";
 import { applyAdditiveDefaultCaCertificates } from "./system-ca.js";
 import { NATIVE_PI_SESSION_PREFIX } from "./native-pi-session-id.js";
+import { setLocalEndpointScheduling } from "./local-provider-queue.js";
 import {
   parseModeLaunchParams,
   parseModePromptTurn,
@@ -147,6 +148,8 @@ type RuntimeParams = {
   computerUseEnabled?: boolean;
   /** Set by main only for Agent sessions with codemode switched on. */
   codemodeEnabled?: boolean;
+  /** Whether local-endpoint work waits for the slot or runs at once. */
+  localEndpointScheduling?: "serial" | "simultaneous";
   provider: RuntimeProviderConfig;
   commandShell: CommandShellOption;
   pluginTools?: PluginToolDef[];
@@ -337,6 +340,11 @@ async function runtimeFor(
       supportsVision: visionFromModelConfig(params.provider.modelConfig),
     },
   });
+  // One app-wide choice for every runtime in this sidecar process: a local
+  // endpoint either waits for its single slot or lets work run at once.
+  setLocalEndpointScheduling(
+    params.localEndpointScheduling === "simultaneous" ? "simultaneous" : "serial",
+  );
   const runtime = new DesktopAgentRuntime({
     host: hostProxy,
     ...(params.pluginModelContextEnabled === true ? {

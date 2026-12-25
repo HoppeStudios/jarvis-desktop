@@ -3,6 +3,7 @@ const ENUMS: Record<string, readonly string[]> = {
   defaultPermissionMode: ["ask", "accept-edits", "auto"],
   defaultMode: ["agent", "plan"],
   updatePreference: ["automatic", "manual"],
+  localEndpointScheduling: ["serial", "simultaneous"],
 };
 const IDS = new Set(["defaultProviderId", "defaultModelId"]);
 const BOOLEANS = new Set(["codemodeEnabled", "backgroundJobContinuationEnabled", "jarvisEnabled", "jarvisQueueEnabled"]);

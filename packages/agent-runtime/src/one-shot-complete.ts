@@ -25,6 +25,7 @@ import {
   providerRequestFetch,
   type RuntimeProviderConfig,
 } from "./provider-binding.js";
+import { queueLocalProviderFetch } from "./local-provider-queue.js";
 import {
   openCodeEndpointFromProvider,
   withOpenCodeSessionHeaders,
@@ -125,7 +126,7 @@ export async function completeOneShot(
         ...(options.signal ? { signal: options.signal } : {}),
         maxRetries: 0,
         reasoning: requestThinkingLevel(model, thinkingLevel),
-        fetch: providerRequestFetch(
+        fetch: queueLocalProviderFetch(provider, providerRequestFetch(
           model.api,
           captureProviderResponse(undefined, (response, _requestBytes, failure) => {
             providerStatus = response?.status;
@@ -133,7 +134,7 @@ export async function completeOneShot(
             providerFailure = failure;
           }),
           provider.authKind,
-        ),
+        )),
       },
       {
         ...openCodeEndpointFromProvider(provider, model),

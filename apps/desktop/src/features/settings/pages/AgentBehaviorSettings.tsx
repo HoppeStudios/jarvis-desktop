@@ -99,6 +99,25 @@ export function AgentBehaviorSettings({
           />
         </SettingsRow>
         <SettingsRow
+          title={t("settings.localEndpointScheduling")}
+          description={t("settings.localEndpointSchedulingDesc")}
+        >
+          <SegmentedControl
+            value={settings.localEndpointScheduling ?? "serial"}
+            onChange={(value) =>
+              void saveSettings({
+                localEndpointScheduling: value as "serial" | "simultaneous",
+              })
+            }
+            options={[
+              { value: "serial", label: t("settings.localEndpointSchedulingSerial") },
+              { value: "simultaneous", label: t("settings.localEndpointSchedulingSimultaneous") },
+            ]}
+            label={t("settings.localEndpointScheduling")}
+            role="group"
+          />
+        </SettingsRow>
+        <SettingsRow
           title={t("settings.infiniteProviderRetry")}
           description={t("settings.infiniteProviderRetryDesc")}
         >

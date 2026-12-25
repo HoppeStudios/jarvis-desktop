@@ -9,6 +9,7 @@ import {
   providerRequestKey,
   type RuntimeProviderConfig,
 } from "./provider-binding.js";
+import { queueLocalProviderFetch } from "./local-provider-queue.js";
 import {
   openCodeEndpointFromProvider,
   withOpenCodeSessionHeaders,
@@ -87,7 +88,7 @@ export function subagentModelBinding(opts: {
             // affinity, so it must not continue or replace the parent's
             // server-side message thread, which pi-ai keys by session id.
             disableContinuation: true,
-            fetch: providerRequestFetch(
+            fetch: queueLocalProviderFetch(opts.provider, providerRequestFetch(
               m.api,
               captureProviderResponse(options?.fetch, (response, _bytes, failure) => {
                 retry.failure = failure;
@@ -99,7 +100,7 @@ export function subagentModelBinding(opts: {
                   : undefined;
               }),
               opts.provider.authKind,
-            ),
+            )),
           },
           {
             ...openCodeEndpointFromProvider(opts.provider, m),

@@ -899,6 +899,7 @@ export function createSessionLaunchRuntime({
         thinkingLevel,
         infiniteProviderRetry: settings.infiniteProviderRetry === true,
         backgroundJobContinuationEnabled: settings.backgroundJobContinuationEnabled === true && mode === "agent",
+        localEndpointScheduling: settings.localEndpointScheduling === "simultaneous" ? "simultaneous" : "serial",
         // The session `/fast` switch only reaches a model the user allowed it
         // for in model settings (ADR 0334).
         fastMode: (settings.jarvisEnabled === true || session.fastMode === true) && storedModel?.fastModeAllowed === true,

@@ -159,6 +159,7 @@ import { createStreamCoalescer, type StreamCoalescer } from "./stream-coalescer.
 import {
   localProviderQueueDepth,
   localProviderQueueKey,
+  queueLocalProviderFetch,
   runOnLocalProviderQueue,
 } from "./local-provider-queue.js";
 import { checkGenUiFragment, genUiFragmentCheckNote, isGenUiFragmentPath } from "./gen-ui-fragment-check.js";
@@ -2359,7 +2360,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
               // them at fetch so a 429 can honor Retry-After headers on every API,
               // and capture the transport cause of a rejection while the original
               // Error still exists (issue #234).
-              fetch: providerRequestFetch(
+              fetch: queueLocalProviderFetch(this.provider, providerRequestFetch(
                 m.api,
                 captureProviderResponse(
                   options?.fetch,
@@ -2378,7 +2379,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
                   },
                 ),
                 this.provider.authKind,
-              ),
+              )),
               onResponse: async (response, responseModel) => {
                 this.providerResponseStatus = response.status;
                 await options?.onResponse?.(response, responseModel);
@@ -2465,7 +2466,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
             const replayOptions = {
               ...retryOptions,
               fetch: withProviderHeadersFetch(
-                providerRequestFetch(m.api, options?.fetch, this.provider.authKind),
+                queueLocalProviderFetch(this.provider, providerRequestFetch(m.api, options?.fetch, this.provider.authKind)),
                 providerHeaders,
               ),
               // Keep the adapter's payload shaping without replaying extension hooks

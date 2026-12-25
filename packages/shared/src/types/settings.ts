@@ -114,6 +114,11 @@ export type AppSettings = {
    * codemode-sandbox-boundary). Off when absent.
    */
   codemodeEnabled?: boolean;
+  /**
+   * Whether work on a local (loopback) inference endpoint waits for the
+   * server's single slot or runs at once. Absent means wait.
+   */
+  localEndpointScheduling?: "serial" | "simultaneous";
   /** Prevent idle system sleep while this desktop app runs; off when absent. */
   keepAwakeWhileRunning?: boolean;
   foregroundCacheWarmingEnabled?: boolean;
