@@ -156,6 +156,11 @@ import {
   withoutReasoningReplayPlaceholder,
 } from "@pi-desktop/shared";
 import { createStreamCoalescer, type StreamCoalescer } from "./stream-coalescer.js";
+import {
+  localProviderQueueDepth,
+  localProviderQueueKey,
+  runOnLocalProviderQueue,
+} from "./local-provider-queue.js";
 import { checkGenUiFragment, genUiFragmentCheckNote, isGenUiFragmentPath } from "./gen-ui-fragment-check.js";
 import type { RuntimeHost } from "./host-client.js";
 import { classifyAgentError } from "./agent-errors.js";
@@ -5778,9 +5783,17 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
           );
         }
 
+        // A loopback provider (Basalt and other single-slot local servers)
+        // serves one request at a time and evicts its prefill context on every
+        // switch, so concurrent delegates on it thrash the cache. Chain their
+        // runs onto a per-endpoint queue: one finishes before the next starts.
+        const localQueueKey = localProviderQueueKey(provider);
+        const queuedAhead = localQueueKey ? localProviderQueueDepth(localQueueKey) : 0;
         let runPromise: Promise<SubagentRunResult>;
         try {
-          runPromise = subagentRun.run();
+          runPromise = localQueueKey
+            ? runOnLocalProviderQueue(localQueueKey, () => subagentRun.run())
+            : subagentRun.run();
         } catch (error) {
           runPromise = Promise.reject(error);
         }
@@ -5804,11 +5817,14 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
           });
 
         const scopeNote = withheld.length ? ` Write scope withheld these tools: ${withheld.join(", ")}.` : "";
+        const queueNote = queuedAhead > 0
+          ? ` Queued behind ${queuedAhead} subagent(s) already running on the local inference endpoint: it serves one request at a time, so this run starts when the previous one finishes.`
+          : "";
         return {
           content: [
             {
               type: "text",
-              text: `Delegation ${delegationId} started: the ${definition.name} subagent is working in the background${label ? ` (${label})` : ""}. Use TaskSend to correct it, TaskWait to converge or TaskStop to stop it.${scopeNote} Job reference: ${JSON.stringify({ kind: "delegation", id: delegationId })}.`,
+            text: `Delegation ${delegationId} started: the ${definition.name} subagent is working in the background${label ? ` (${label})` : ""}. Use TaskSend to correct it, TaskWait to converge or TaskStop to stop it.${scopeNote}${queueNote} Job reference: ${JSON.stringify({ kind: "delegation", id: delegationId })}.`,
             },
           ],
           details: {

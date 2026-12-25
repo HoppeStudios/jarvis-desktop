@@ -52,6 +52,7 @@ import { resolveBatchExecutionMode } from "./tool-execution-policy.js";
 import { BatchPlanner } from "./batch-planner.js";
 import { buildProviderModel, createProviderModels } from "./provider-binding.js";
 import { DESKTOP_AGENT_IDENTITY } from "./agent-identity.js";
+import { resetLocalProviderQueues } from "./local-provider-queue.js";
 /**
  * The delegate loop itself is covered in `subagent.test.ts`; here only the
  * `Task` wiring around it is under test, so `SubagentRun` is replaced by a
@@ -168,6 +169,14 @@ const provider: RuntimeProviderConfig = {
     contextWindow: 256_000,
     maxTokens: 32_000,
   },
+};
+
+/** A non-loopback endpoint: delegates on it keep their parallel fan-out. */
+const parallelProvider: RuntimeProviderConfig = {
+  ...provider,
+  id: "remote",
+  name: "Remote",
+  baseUrl: "https://api.example.com/v1",
 };
 
 const commandShell: CommandShellOption = {
@@ -380,6 +389,12 @@ function runtimeTool(runtime: DesktopAgentRuntime, name: string): AgentTool {
   if (!tool) throw new Error(`Runtime tool not found: ${name}`);
   return tool;
 }
+
+// The local-provider queue is process-wide. A deferred delegate a test never
+// resolves would otherwise hold its endpoint's slot for every later test.
+beforeEach(() => {
+  resetLocalProviderQueues();
+});
 
 describe("Pi 1.4 client identity", () => {
   it("extension thinking changes reach the next provider request", async () => {
@@ -1436,7 +1451,7 @@ describe("Task/read mixed-batch safety", () => {
    */
   function setupMixedBatch(
     calls: unknown[] = [taskCall("task"), readCall("read")],
-    options: { codemodeEnabled?: boolean } = {},
+    options: { codemodeEnabled?: boolean; provider?: RuntimeProviderConfig } = {},
   ) {
     const entered: string[] = [];
     const events: any[] = [];
@@ -1745,12 +1760,14 @@ describe("Task/read mixed-batch safety", () => {
     }
   });
 
-  it("starts both delegates of a Task-only batch together", async () => {
-    const batch = setupMixedBatch([taskCall("task-a"), taskCall("task-b")]);
+  it("fans out both delegates of a Task-only batch on a remote provider", async () => {
+    const batch = setupMixedBatch([taskCall("task-a"), taskCall("task-b")], {
+      provider: parallelProvider,
+    });
     try {
       const pending = batch.runtime.prompt("Delegate the work twice.");
-      // Both delegates are running before either settles: Task-only fan-out
-      // keeps its parallel behaviour.
+      // Both delegates are running before either settles: remote providers
+      // keep their parallel fan-out.
       await vi.waitFor(() => expect(subagentRuns.instances).toHaveLength(2));
       await vi.waitFor(() => {
         expect(
@@ -1765,6 +1782,33 @@ describe("Task/read mixed-batch safety", () => {
         expect(result.content[0].text).toContain("in the background");
       }
       subagentRuns.resolveRun!(settled());
+      subagentRuns.resolveRun!(settled());
+      await pending;
+    } finally {
+      await teardown(batch.runtime);
+    }
+  });
+
+  it("serializes delegates on a loopback provider instead of fanning out", async () => {
+    resetLocalProviderQueues();
+    const batch = setupMixedBatch([taskCall("task-a"), taskCall("task-b")]);
+    try {
+      const pending = batch.runtime.prompt("Delegate the work twice.");
+      // The fixture endpoint is loopback, so it has one slot: the second
+      // delegate is queued and only starts when the first one settles.
+      await vi.waitFor(() => expect(subagentRuns.instances).toHaveLength(1));
+      await vi.waitFor(() => {
+        expect(
+          batch.events.filter(
+            (event) => event.type === "tool_end" && String(event.toolCallId).startsWith("task-"),
+          ),
+        ).toHaveLength(2);
+      });
+      const queued = taskToolResult(batch.events, "task-b");
+      expect(queued.details.status).toBe("running");
+      expect(queued.content[0].text).toContain("Queued behind 1 subagent(s)");
+      subagentRuns.resolveRun!(settled());
+      await vi.waitFor(() => expect(subagentRuns.instances).toHaveLength(2));
       subagentRuns.resolveRun!(settled());
       await pending;
     } finally {
@@ -12775,7 +12819,9 @@ describe("DesktopAgentRuntime subagents", () => {
     }
 
     it("resumes both delegates interrupted by parent failure with their own history", async () => {
-      const runtime = createRuntime({ subagents: [explorer] });
+      // Two delegates must both be running at once, so this resumes on a
+      // remote provider; loopback serialization is covered separately.
+      const runtime = createRuntime({ subagents: [explorer], provider: parallelProvider });
       const internals = runtime as any;
       subagentRuns.calls.length = 0;
       subagentRuns.instances.length = 0;
@@ -13244,7 +13290,9 @@ describe("DesktopAgentRuntime subagents", () => {
     });
 
     it("keeps a running chain in the registry when a sibling settles", async () => {
-      const runtime = createRuntime({ subagents: [explorer] });
+      // A sibling must still be running when the other settles, so this uses
+      // a remote provider; loopback serialization is covered separately.
+      const runtime = createRuntime({ subagents: [explorer], provider: parallelProvider });
       const internals = runtime as any;
       subagentRuns.calls.length = 0;
       subagentRuns.instances.length = 0;
