@@ -157,6 +157,7 @@ import {
 } from "@pi-desktop/shared";
 import { createStreamCoalescer, type StreamCoalescer } from "./stream-coalescer.js";
 import {
+  localEndpointScheduling,
   localProviderQueueDepth,
   localProviderQueueKey,
   queueLocalProviderFetch,
@@ -357,7 +358,9 @@ import {
   providerRateLimitDelayMs,
   providerSetupRetryDelayMs,
   streamIdleTimeoutMs,
+  createStreamIdlePauseGate,
   withStreamIdleTimeout,
+  type StreamIdlePauseGate,
 } from "./provider-retry.js";
 
 import {
@@ -2350,6 +2353,8 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
           copilotHeaders,
           this.provider.headers,
         );
+        let activeIdlePauseGate: StreamIdlePauseGate | undefined;
+        let currentWaitGate: StreamIdlePauseGate | undefined;
         const requestOptions: SimpleStreamOptions = withProviderHeaders(
           withOpenCodeSessionHeaders(
             {
@@ -2379,7 +2384,16 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
                   },
                 ),
                 this.provider.authKind,
-              )),
+              ), {
+                onWaitStart: () => {
+                  currentWaitGate = activeIdlePauseGate;
+                  currentWaitGate?.pause();
+                },
+                onWaitEnd: () => {
+                  currentWaitGate?.resume();
+                  currentWaitGate = undefined;
+                },
+              }),
               onResponse: async (response, responseModel) => {
                 this.providerResponseStatus = response.status;
                 await options?.onResponse?.(response, responseModel);
@@ -2432,8 +2446,10 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
           const startedAt = Date.now();
           const attempt = ++this.cacheWarmingAttempt;
           this.idleCacheWarming.clear();
-          // Each network attempt owns its idle clock and abort signal.
+          // Each network attempt owns its idle clock, pause gate, and abort signal.
           const stallAbort = new AbortController();
+          const idlePauseGate = createStreamIdlePauseGate();
+          activeIdlePauseGate = idlePauseGate;
           const timedOptions = {
             ...retryOptions,
             signal: AbortSignal.any([
@@ -2504,7 +2520,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
               });
             }).catch(() => undefined);
           }
-          return withStreamIdleTimeout(stream, m, streamIdleTimeoutMs(), () => stallAbort.abort());
+          return withStreamIdleTimeout(stream, m, streamIdleTimeoutMs(), () => stallAbort.abort(), idlePauseGate);
         };
         const retryStream = createProviderRetryStream(
           m,
@@ -5788,7 +5804,9 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
         // serves one request at a time and evicts its prefill context on every
         // switch, so concurrent delegates on it thrash the cache. Chain their
         // runs onto a per-endpoint queue: one finishes before the next starts.
-        const localQueueKey = localProviderQueueKey(provider);
+        const localQueueKey = localEndpointScheduling() === "simultaneous"
+          ? undefined
+          : localProviderQueueKey(provider);
         const queuedAhead = localQueueKey ? localProviderQueueDepth(localQueueKey) : 0;
         let runPromise: Promise<SubagentRunResult>;
         try {

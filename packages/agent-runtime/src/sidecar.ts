@@ -314,6 +314,13 @@ async function runtimeFor(
     await existing.dispose();
     runtimes.delete(sessionId);
   }
+  // One app-wide choice for every runtime in this sidecar process: a local
+  // endpoint either waits for its single slot or lets work run at once.
+  // Update before returning a cached runtime so toggling the setting applies
+  // to already-open chats too.
+  setLocalEndpointScheduling(
+    params.localEndpointScheduling === "simultaneous" ? "simultaneous" : "serial",
+  );
   if (reusable) {
     reusable.setPluginSkills(pluginSkills);
     reusable.setCompactionSettings(params.compactionSettings);
@@ -340,11 +347,6 @@ async function runtimeFor(
       supportsVision: visionFromModelConfig(params.provider.modelConfig),
     },
   });
-  // One app-wide choice for every runtime in this sidecar process: a local
-  // endpoint either waits for its single slot or lets work run at once.
-  setLocalEndpointScheduling(
-    params.localEndpointScheduling === "simultaneous" ? "simultaneous" : "serial",
-  );
   const runtime = new DesktopAgentRuntime({
     host: hostProxy,
     ...(params.pluginModelContextEnabled === true ? {

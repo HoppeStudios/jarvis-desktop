@@ -700,11 +700,53 @@ function streamIdleTimeoutMessage(timeoutMs: number): string {
  * alone does not cancel network work. The abandoned iterator is drained to
  * release late events, while the retry adapter owns any subsequent backoff.
  */
+/**
+ * Reference-counted pause gate for `withStreamIdleTimeout`. While paused (for
+ * example while waiting behind another chat in a single-slot local endpoint
+ * queue), the zero-event watchdog does not advance; resuming re-arms a fresh
+ * idle window.
+ */
+export type StreamIdlePauseGate = {
+  pause: () => void;
+  resume: () => void;
+  isPaused: () => boolean;
+  subscribe: (listener: () => void) => () => void;
+};
+
+export function createStreamIdlePauseGate(): StreamIdlePauseGate {
+  let count = 0;
+  const listeners = new Set<() => void>();
+  const notify = () => {
+    for (const listener of [...listeners]) listener();
+  };
+  return {
+    pause() {
+      count += 1;
+      if (count === 1) notify();
+    },
+    resume() {
+      if (count === 0) return;
+      count -= 1;
+      if (count === 0) notify();
+    },
+    isPaused() {
+      return count > 0;
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
 export function withStreamIdleTimeout(
   inner: AssistantMessageEventStream,
   model: Model<Api>,
   timeoutMs: number,
   onStall?: () => void,
+  pauseGate?: StreamIdlePauseGate,
 ): AssistantMessageEventStream {
   if (timeoutMs <= 0) return inner;
   const outer = createAssistantMessageEventStream();
@@ -713,17 +755,34 @@ export function withStreamIdleTimeout(
     const iterator = inner[Symbol.asyncIterator]();
     for (;;) {
       let timer: ReturnType<typeof setTimeout> | undefined;
+      let unsubscribe: (() => void) | undefined;
       const idle = new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error(streamIdleTimeoutMessage(timeoutMs))),
-          timeoutMs,
-        );
+        const syncTimer = () => {
+          if (pauseGate?.isPaused()) {
+            if (timer !== undefined) {
+              clearTimeout(timer);
+              timer = undefined;
+            }
+            return;
+          }
+          if (timer === undefined) {
+            timer = setTimeout(
+              () => reject(new Error(streamIdleTimeoutMessage(timeoutMs))),
+              timeoutMs,
+            );
+          }
+        };
+        if (pauseGate) {
+          unsubscribe = pauseGate.subscribe(syncTimer);
+        }
+        syncTimer();
       });
       let step: IteratorResult<AssistantMessageEvent>;
       try {
         step = await Promise.race([iterator.next(), idle]);
       } catch {
-        clearTimeout(timer);
+        if (timer !== undefined) clearTimeout(timer);
+        unsubscribe?.();
         // Stop the abandoned request before exposing the failure to its
         // retry owner. Draining alone would leave network work running.
         onStall?.();
@@ -737,7 +796,8 @@ export function withStreamIdleTimeout(
         outer.end(message);
         return;
       }
-      clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
+      unsubscribe?.();
       if (step.done) {
         outer.end(await inner.result());
         return;

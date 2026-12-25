@@ -8,6 +8,7 @@ import {
   carriesRetryDelayHeaders,
   classifyProviderError,
   createProviderRetryStream,
+  createStreamIdlePauseGate,
   delayWithAbort,
   isOpaqueBadRequest,
   isTransientProviderRetryCode,
@@ -1577,6 +1578,36 @@ describe("stream idle watchdog", () => {
       expect(attempts).toBe(1);
       await vi.advanceTimersByTimeAsync(600_000);
       expect(attempts).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not fire the idle timer while paused on a local-endpoint queue gate", async () => {
+    vi.useFakeTimers();
+    try {
+      const slow = createAssistantMessageEventStream();
+      const gate = createStreamIdlePauseGate();
+      gate.pause();
+      const wrapped = withStreamIdleTimeout(slow, model, 1_000, undefined, gate);
+
+      const events: string[] = [];
+      const collected = (async () => {
+        for await (const event of wrapped) events.push(event.type);
+      })();
+
+      // Wait far longer than timeoutMs while queued; watchdog must stay silent.
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(events).toEqual([]);
+
+      // Slot acquired -> resume arms a fresh 1,000 ms window.
+      gate.resume();
+      await vi.advanceTimersByTimeAsync(800);
+      expect(events).toEqual([]);
+      await vi.advanceTimersByTimeAsync(250);
+      await collected;
+      expect(events).toEqual(["error"]);
+      expect((await wrapped.result()).errorMessage).toContain("stream stalled");
     } finally {
       vi.useRealTimers();
     }
