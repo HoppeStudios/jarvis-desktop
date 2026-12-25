@@ -1815,6 +1815,40 @@ describe("Task/read mixed-batch safety", () => {
       await teardown(batch.runtime);
     }
   });
+
+  it("keeps six delegates on a loopback provider strictly one at a time", async () => {
+    resetLocalProviderQueues();
+    const ids = ["a", "b", "c", "d", "e", "f"].map((name) => taskCall(`task-${name}`));
+    const batch = setupMixedBatch(ids);
+    try {
+      const pending = batch.runtime.prompt("Delegate the work six times.");
+      // One slot: only the first delegate ever reaches the provider.
+      await vi.waitFor(() => expect(subagentRuns.instances).toHaveLength(1));
+      await vi.waitFor(() => {
+        expect(
+          batch.events.filter(
+            (event) => event.type === "tool_end" && String(event.toolCallId).startsWith("task-"),
+          ),
+        ).toHaveLength(6);
+      });
+      // Every later delegate reports exactly how many runs are ahead of it.
+      for (const [index, name] of ["b", "c", "d", "e", "f"].entries()) {
+        const queued = taskToolResult(batch.events, `task-${name}`);
+        expect(queued.details.status).toBe("running");
+        expect(queued.content[0].text).toContain(`Queued behind ${index + 1} subagent(s)`);
+      }
+      // Drain the queue one run at a time; the slot is never held by two.
+      for (let index = 1; index < 6; index++) {
+        subagentRuns.resolveRun!(settled());
+        await vi.waitFor(() => expect(subagentRuns.instances).toHaveLength(index + 1));
+      }
+      subagentRuns.resolveRun!(settled());
+      await pending;
+      expect(subagentRuns.instances).toHaveLength(6);
+    } finally {
+      await teardown(batch.runtime);
+    }
+  });
 });
 
 function runtimeMatches(
