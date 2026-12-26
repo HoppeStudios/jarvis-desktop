@@ -2828,6 +2828,9 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
           `Your scratch directory for this session is \`${formatScratchDirForShell(this.commandShell, this.scratchDir)}\` (in Bash: ${shellScratchVariable(this.commandShell)}).`,
         ] : []),
       ].join("\n\n"), this.modeState.instructions()),
+      ...(this.mode === "infinite-work" ? {
+        autonomousDelivery: "Use the questions-and-answers skill's report.mjs helper for User agent reports. Continue immediately if unavailable. Never ask a human, request confirmation to continue, or wait for a reply.",
+      } : {}),
     };
     const composed = Object.values(this.composedSections).filter(Boolean).join("\n\n");
     this.composedSystemPrompt = composed;
@@ -4395,6 +4398,14 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
       executionMode: "sequential",
       execute: async (toolCallId, params, signal) => {
         const questions = this.normalizeAskQuestions(params);
+        // Also cover a previously advertised tool after a mode switch.
+        if ((this.mode === "infinite-work" || this.mode === "user-agent")) {
+          return {
+            content: [{ type: "text", text: "Continue autonomously. Record unresolved decisions and proceed with available work." }],
+            details: { errorCode: "INFINITE_WORK_NO_HUMAN_INPUT" },
+            isError: true,
+          };
+        }
         if (!questions) {
           return {
             content: [
@@ -4721,6 +4732,7 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
   }
 
   private isToolAllowedInMode(name: string): boolean {
+    if (name === ASK_TOOL_NAME && (this.mode === "infinite-work" || this.mode === "user-agent")) return false;
     // The session's explicit `allow-everything` opt-in (D115) is the one
     // permission mode that lifts this allowlist, mirroring host-core, which
     // stops applying the Plan/Goal contract check for it. Every other value

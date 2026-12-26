@@ -4550,6 +4550,19 @@ describe("DesktopAgentRuntime deferred tool catalog", () => {
     await runtime.dispose();
   });
 
+  it("keeps infinite-work out of the human question queue even with a cached tool", async () => {
+    const runtime = createRuntime();
+    const ask = (runtime as any).agent.state.tools.find((tool: any) => tool.name === "asktool");
+    runtime.setMode("infinite-work");
+    expect((runtime as any).isToolAllowedInMode("asktool")).toBe(false);
+    await expect(ask.execute("stale", { questions: [{ question: "Continue?", options: ["Yes"] }] }))
+      .rejects.toThrow("asktool is not allowed");
+    expect((runtime as any).pendingAskTools.size).toBe(0);
+    runtime.setMode("user-agent");
+    expect((runtime as any).isToolAllowedInMode("asktool")).toBe(false);
+    runtime.dispose();
+  });
+
   it("pauses asktool until the renderer resolves every question", async () => {
     const onEvent = vi.fn();
     const runtime = createRuntime({ onEvent });
