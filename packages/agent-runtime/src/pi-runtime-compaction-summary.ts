@@ -126,6 +126,13 @@ Be concise. Focus on what's needed to understand the kept suffix.`;
 const MAX_SUMMARY_TOKENS = 0.8;
 /** Reasoning is triage for a prescribed format, not the answer; keep it far below the text budget. */
 const SUMMARY_THINKING_BUDGETS: ThinkingBudgets = { minimal: 256, low: 512, medium: 1024, high: 1024 };
+/** Cap compaction reasoning effort so high/max sessions do not burn thousands of thinking tokens per checkpoint. */
+export function compactionThinkingLevel(
+  level: RuntimeThinkingLevel | undefined,
+): Exclude<RuntimeThinkingLevel, "off"> | undefined {
+  if (!level || level === "off") return undefined;
+  return level === "minimal" ? "minimal" : "low";
+}
 /** Descending bounded rewrites when a summary is cut or oversized. Never slices critical state. */
 const REWRITE_LADDER = [0.6, 0.35, 0.2];
 /** Share of the model's hard output cap a summary may request, so it can self-terminate. */
@@ -254,10 +261,11 @@ async function requestSummary(
       timestamp: Date.now(),
     }],
   };
+  const summaryReasoning = model.reasoning ? compactionThinkingLevel(options.thinkingLevel) : undefined;
   const requestOptions: SimpleStreamOptions = {
     maxTokens,
-    ...(model.reasoning && options.thinkingLevel && options.thinkingLevel !== "off"
-      ? { reasoning: options.thinkingLevel, thinkingBudgets: SUMMARY_THINKING_BUDGETS }
+    ...(summaryReasoning
+      ? { reasoning: summaryReasoning, thinkingBudgets: SUMMARY_THINKING_BUDGETS }
       : {}),
     ...(options.signal ? { signal: options.signal } : {}),
     cacheRetention: "none",

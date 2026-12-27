@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AssistantMessage, Models } from "@earendil-works/pi-ai";
 import type { ContextCompactionRecord, UiMessage } from "@pi-desktop/shared";
 import { DesktopAgentRuntime } from "./runtime.js";
-import { compact } from "./pi-runtime-compaction-summary.js";
+import { compact, compactionThinkingLevel } from "./pi-runtime-compaction-summary.js";
 import { boundedFileLedger, extractFileLedger, fileContextText, stageCheckpointContext } from "./compaction-file-context.js";
 import { estimatePromptTextTokens } from "./compaction-summary-input.js";
 import { prepareCompaction } from "./pi-runtime-compaction-plan.js";
@@ -177,4 +177,22 @@ it("bounds adversarial path encodings, deduplicates modifications and never trun
   expect(estimatePromptTextTokens(fileContextText(ledger))).toBeLessThanOrEqual(2000);
   expect(() => stageCheckpointContext({ summary: "漢".repeat(10001) })).toThrow(/10000/);
   expect(extractFileLedger(summary).summary).toBe(summary);
+});
+
+it("caps compaction reasoning effort to low while preserving off and minimal", async () => {
+  expect(compactionThinkingLevel(undefined)).toBeUndefined();
+  expect(compactionThinkingLevel("off")).toBeUndefined();
+  expect(compactionThinkingLevel("minimal")).toBe("minimal");
+  for (const level of ["low", "medium", "high", "xhigh", "max"] as const) {
+    expect(compactionThinkingLevel(level)).toBe("low");
+  }
+  const f = await fixture();
+  const reasoningModel = { ...buildProviderModel(provider), reasoning: true };
+  f.complete.mockResolvedValue(response(summary));
+  const result = await compact({ messagesToSummarize: [{ role: "user", content: "history", timestamp: 1 }],
+    turnPrefixMessages: [], retainedTail: [], isSplitTurn: false, tokensBefore: 100_000,
+    fileOps: { read: new Set(), written: new Set(), edited: new Set() }, settings: { enabled: true, reserveTokens: 16_384, keepRecentTokens: 1000 } },
+    Reflect.get(f.runtime, "models") as Models, reasoningModel, undefined, "max", undefined, undefined, undefined);
+  expect(result.ok).toBe(true);
+  expect(f.complete.mock.calls[0]?.[2]?.reasoning).toBe("low");
 });
