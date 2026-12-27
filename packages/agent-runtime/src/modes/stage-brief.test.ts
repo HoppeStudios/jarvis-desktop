@@ -127,6 +127,12 @@ describe("mode instructions in the system prompt", () => {
     expect(instructions).not.toContain("{{");
   });
 
+  it("omits duplicate <run-input> when the stage prompt already embeds {{run.input}}", () => {
+    const instructions = composeModeInstructions({ modeId: "release", definition: release, modeTurn: turn({ input: "UNIQUE-RUN-INPUT-MARKER" }), level: "contract" });
+    expect(instructions.match(/UNIQUE-RUN-INPUT-MARKER/g)).toHaveLength(1);
+    expect(instructions).not.toContain("<run-input>");
+  });
+
   it("does not add the stage sections without a run turn", () => {
     const instructions = composeModeInstructions({ modeId: "goal", definition: goal(), level: "agent" });
     expect(instructions).toBe(GOAL_MODE_SYSTEM_PROMPT);
