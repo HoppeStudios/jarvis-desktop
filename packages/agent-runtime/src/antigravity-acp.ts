@@ -24,7 +24,11 @@ type Turn = {
   prompt: string;
   signal?: AbortSignal;
   onText: (delta: string) => void;
+  onThought?: (delta: string) => void;
+  onActivity?: (status?: string) => void;
 };
+
+const TURN_IDLE_MS = 5 * 60_000;
 
 const protocolError = () => new AntigravityError("Invalid response from agy acp. Check the installed Antigravity CLI version.");
 const unavailableEffort = () => new AntigravityError("Antigravity could not apply the selected reasoning level. Select a supported level or refresh the provider's models.");
@@ -71,6 +75,7 @@ function exchange(child: ChildProcessWithoutNullStreams, cwd: string, turn: Turn
     const approveAction = turn.approveAction ?? turn.approveRead;
     const effort = turn.thinkingLevel === "off" ? "none" : turn.thinkingLevel === "omit" ? undefined : turn.thinkingLevel;
     let textLength = 0;
+    let thoughtLength = 0;
     const send = (payload: ObjectMap) => {
       if (child.stdin.writable) child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...payload })}\n`);
     };
@@ -94,9 +99,15 @@ function exchange(child: ChildProcessWithoutNullStreams, cwd: string, turn: Turn
       finish(new AntigravityError("Antigravity action was not approved by Pi's current permission mode. Switch to Agent mode with Allow everything or review the action in agy."));
     };
     const prompt = () => call("session/prompt", { sessionId, prompt: [{ type: "text", text: turn.prompt }] });
-    const timer = setTimeout(() => finish(new AntigravityError("Antigravity CLI exceeded its turn deadline.")), 5 * 60_000);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const resetTimer = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => finish(new AntigravityError("Antigravity CLI exceeded its turn deadline.")), TURN_IDLE_MS);
+    };
+    resetTimer();
     const handle = (frame: unknown) => {
       if (!isRecord(frame) || frame.jsonrpc !== "2.0") throw protocolError();
+      resetTimer();
       if (typeof frame.method === "string") {
         if (frame.id !== undefined) {
           if (typeof frame.id !== "number" && typeof frame.id !== "string") throw protocolError();
@@ -134,6 +145,20 @@ function exchange(child: ChildProcessWithoutNullStreams, cwd: string, turn: Turn
           textLength += update.content.text.length;
           if (textLength > 4 * 1024 * 1024) throw protocolError();
           if (update.content.text) turn.onText(update.content.text);
+        } else if (method === "session/prompt" && update.sessionUpdate === "agent_thought_chunk" &&
+            isRecord(update.content) && update.content.type === "text" && typeof update.content.text === "string") {
+          thoughtLength += update.content.text.length;
+          if (thoughtLength > 4 * 1024 * 1024) throw protocolError();
+          if (update.content.text) turn.onThought?.(update.content.text);
+        } else if (method === "session/prompt" && update.sessionUpdate === "tool_call") {
+          const kind = typeof update.kind === "string" && update.kind.trim() ? update.kind.trim() : "tool";
+          const title = typeof update.title === "string" && update.title.trim() ? update.title.trim() : "";
+          turn.onActivity?.(title ? `[${kind}] ${title}` : `[${kind}]`);
+        } else if (method === "session/prompt" &&
+            (update.sessionUpdate === "tool_call_update" ||
+             update.sessionUpdate === "usage_update" ||
+             update.sessionUpdate === "session_info_update")) {
+          turn.onActivity?.();
         }
         return;
       }

@@ -297,6 +297,72 @@ describe("Antigravity chat over ACP", () => {
     expect(spawn).toHaveBeenCalledTimes(1);
   });
 
+  it("streams thought chunks and tool activity before final text in execution-enabled Agent mode", async () => {
+    server((child, id) => {
+      child.update("agent_thought_chunk", "Checking workspace. ");
+      child.reply({ method: "session/update", params: {
+        sessionId: "s", update: { sessionUpdate: "tool_call", kind: "execute", title: "echo hello" },
+      } });
+      child.reply({ method: "session/update", params: {
+        sessionId: "s", update: { sessionUpdate: "tool_call_update", kind: "execute", title: "echo hello" },
+      } });
+      child.update("agent_message_chunk", "Done.");
+      child.reply({ id, result: { stopReason: "end_turn" } });
+    });
+    const stream = await createProviderModels(provider, model, {
+      antigravity: {
+        thinkingLevel: () => "off",
+        executionPolicy: () => ({ mode: "auto", sandbox: false, skipPermissions: true, readOnly: false }),
+      },
+    }).streamSimple(model, { messages: [user] });
+    const events: { type: string; contentIndex?: number; delta?: string; content?: string }[] = [];
+    for await (const event of stream) {
+      events.push(event as { type: string; contentIndex?: number; delta?: string; content?: string });
+    }
+    expect(events.map(e => [e.type, e.contentIndex])).toEqual([
+      ["start", undefined],
+      ["thinking_start", 0],
+      ["thinking_delta", 0],
+      ["thinking_delta", 0],
+      ["thinking_end", 0],
+      ["text_start", 1],
+      ["text_delta", 1],
+      ["text_end", 1],
+      ["done", undefined],
+    ]);
+    const thinkingEnd = events.find(e => e.type === "thinking_end");
+    expect(thinkingEnd?.content).toContain("Checking workspace.");
+    expect(thinkingEnd?.content).toContain("[execute] echo hello");
+    expect(await stream.result()).toMatchObject({
+      stopReason: "stop",
+      content: [
+        { type: "thinking", thinking: expect.stringContaining("[execute] echo hello") },
+        { type: "text", text: "Done." },
+      ],
+    });
+  });
+
+  it("resets the idle deadline on incoming session updates", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let activeChild: ReturnType<typeof processFixture> | undefined;
+    let promptId: number | undefined;
+    server((child, id) => {
+      activeChild = child;
+      promptId = id;
+    });
+    const onActivity = vi.fn();
+    const promise = runAntigravity({ modelId: provider.modelId, prompt: "hello", onText: vi.fn(), onActivity });
+    await vi.advanceTimersByTimeAsync(200_000);
+    activeChild!.reply({ method: "session/update", params: {
+      sessionId: "s", update: { sessionUpdate: "usage_update", used: 100, size: 1000 },
+    } });
+    await vi.advanceTimersByTimeAsync(200_000);
+    expect(onActivity).toHaveBeenCalledTimes(1);
+    activeChild!.update("agent_message_chunk", "finished");
+    activeChild!.reply({ id: promptId, result: { stopReason: "end_turn" } });
+    await expect(promise).resolves.toMatchObject({ stopReason: "end_turn" });
+  });
+
   it("times out an unresponsive session", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const calls = server(() => undefined);

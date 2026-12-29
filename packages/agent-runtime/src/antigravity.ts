@@ -109,9 +109,48 @@ function stream(settings: AntigravityTurnSettings | undefined, ...[model, contex
     content: [], timestamp: Date.now(), usage: usageToPi(undefined), stopReason: "pending",
   };
   const block = { type: "text" as const, text: "" };
+  let thinkingBlock: { type: "thinking"; thinking: string } | undefined;
+  let thinkingIndex = -1;
+  let thinkingClosed = false;
+  let textIndex = -1;
   const signal = options?.signal;
   void (async () => {
     let cancelled = false;
+    let lastEventAt = Date.now();
+    const ensureThinking = () => {
+      if (!thinkingBlock) {
+        thinkingBlock = { type: "thinking", thinking: "" };
+        message.content.push(thinkingBlock);
+        thinkingIndex = message.content.length - 1;
+        events.push({ type: "thinking_start", contentIndex: thinkingIndex, partial: message });
+      }
+      return thinkingBlock;
+    };
+    const pushThinking = (delta: string) => {
+      if (!delta || thinkingClosed) return;
+      const target = ensureThinking();
+      target.thinking += delta;
+      events.push({ type: "thinking_delta", contentIndex: thinkingIndex, delta, partial: message });
+      lastEventAt = Date.now();
+    };
+    const closeThinking = () => {
+      if (thinkingBlock && !thinkingClosed) {
+        thinkingClosed = true;
+        events.push({ type: "thinking_end", contentIndex: thinkingIndex, content: thinkingBlock.thinking, partial: message });
+      }
+    };
+    // Emit a lightweight heartbeat if agy runs a silent tool step longer than 60s
+    // so Pi's 180s zero-event idle watchdog never aborts active execution.
+    const heartbeat = setInterval(() => {
+      if (Date.now() - lastEventAt < 60_000) return;
+      if (thinkingBlock && !thinkingClosed) {
+        events.push({ type: "thinking_delta", contentIndex: thinkingIndex, delta: "", partial: message });
+      } else {
+        events.push({ type: "start", partial: message });
+      }
+      lastEventAt = Date.now();
+    }, 60_000);
+    heartbeat.unref?.();
     try {
       signal?.throwIfAborted();
       const isIsolatedSummary = !settings;
@@ -126,6 +165,7 @@ function stream(settings: AntigravityTurnSettings | undefined, ...[model, contex
         includeSystemPrompt: isIsolatedSummary,
       });
       events.push({ type: "start", partial: message });
+      lastEventAt = Date.now();
       const result = await runAntigravity({
         modelId: model.id,
         signal,
@@ -137,13 +177,23 @@ function stream(settings: AntigravityTurnSettings | undefined, ...[model, contex
         readOnly: policy.readOnly,
         thinkingLevel: !isIsolatedSummary && model.reasoning ? settings?.thinkingLevel() : undefined,
         approveAction: settings?.approveAction ?? settings?.approveRead,
+        onThought: policy.readOnly ? undefined : (delta) => {
+          pushThinking(delta);
+        },
+        onActivity: policy.readOnly ? undefined : (status) => {
+          if (status) pushThinking(`\n• ${status}\n`);
+          else lastEventAt = Date.now();
+        },
         onText(delta) {
-          if (!message.content.length) {
+          closeThinking();
+          if (textIndex < 0) {
             message.content.push(block);
-            events.push({ type: "text_start", contentIndex: 0, partial: message });
+            textIndex = message.content.length - 1;
+            events.push({ type: "text_start", contentIndex: textIndex, partial: message });
           }
           block.text += delta;
-          events.push({ type: "text_delta", contentIndex: 0, delta, partial: message });
+          events.push({ type: "text_delta", contentIndex: textIndex, delta, partial: message });
+          lastEventAt = Date.now();
         },
       });
       if (isRecord(result.usage)) {
@@ -164,8 +214,9 @@ function stream(settings: AntigravityTurnSettings | undefined, ...[model, contex
         throw new AntigravityError("Antigravity stopped before completing the response.");
       }
       if (!block.text.trim()) throw new AntigravityError("Antigravity returned no chat text.");
+      closeThinking();
       message.stopReason = result.stopReason === "max_tokens" ? "length" : "stop";
-      events.push({ type: "text_end", contentIndex: 0, content: block.text, partial: message });
+      events.push({ type: "text_end", contentIndex: textIndex, content: block.text, partial: message });
       events.push({ type: "done", reason: message.stopReason, message });
     } catch (error) {
       message.stopReason = signal?.aborted || cancelled ? "aborted" : "error";
@@ -173,6 +224,7 @@ function stream(settings: AntigravityTurnSettings | undefined, ...[model, contex
         : error instanceof AntigravityError ? error.message : "Unable to start Antigravity CLI. Check agy acp and agy login.";
       events.push({ type: "error", reason: message.stopReason, error: message });
     } finally {
+      clearInterval(heartbeat);
       events.end();
     }
   })();
