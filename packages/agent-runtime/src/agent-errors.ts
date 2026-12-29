@@ -531,6 +531,7 @@ const AUTHENTICATION_FAILURE_PATTERN =
 
 function isStatuslessCredentialFailure(message: string): boolean {
   if (API_KEY_REJECTION_PATTERN.test(message)) return true;
+  if (/^antigravity\b/i.test(message)) return false;
   if (STATUSLESS_CREDENTIAL_PATTERN.test(message)) return true;
   if (isTlsTransportText(message)) return false;
   return (
@@ -723,6 +724,9 @@ export function classifyAgentError(err: unknown): ClassifiedAgentError {
 
   if (isStatuslessCredentialFailure(rawMessage)) {
     return result("PROVIDER_UNAUTHORIZED", false);
+  }
+  if (/^antigravity (?:permission denied|action was not approved)\b/i.test(rawMessage)) {
+    return result("PROVIDER_ERROR", false);
   }
   if (RATE_LIMIT_PATTERN.test(rawMessage)) {
     return result("PROVIDER_RATE_LIMITED", true);

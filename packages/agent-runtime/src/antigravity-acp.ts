@@ -8,9 +8,18 @@ import { AntigravityError, antigravityExecutable, cliEnvironment } from "./antig
 export { AntigravityError, antigravityExecutable } from "./antigravity-cli.js";
 
 type ObjectMap = Record<string, unknown>;
+export type AntigravityAcpMode = "plan" | "default" | "accept-edits" | "auto";
+
 type Turn = {
   modelId: string;
   thinkingLevel?: SessionThinkingLevel;
+  cwd?: string;
+  mode?: AntigravityAcpMode;
+  sandbox?: boolean;
+  skipPermissions?: boolean;
+  readOnly?: boolean;
+  approveAction?: (kind?: string) => Promise<boolean>;
+  /** @deprecated alias for approveAction */
   approveRead?: () => Promise<boolean>;
   prompt: string;
   signal?: AbortSignal;
@@ -30,15 +39,20 @@ function configOption(result: ObjectMap, category: "model" | "thought_level") {
     isRecord(row) && typeof row.value === "string" ? [row.value] : [])) };
 }
 
-function oneTimeReadOption(params: unknown, sessionId: string) {
-  if (!isRecord(params) || params.sessionId !== sessionId || !isRecord(params.toolCall) ||
-      typeof params.toolCall.kind !== "string" || !["read", "search", "fetch"].includes(params.toolCall.kind) ||
-      !Array.isArray(params.options)) return undefined;
+function oneTimeAllowOption(params: unknown, sessionId: string, readOnly: boolean): { optionId: string; kind?: string } | undefined {
+  if (!isRecord(params) || params.sessionId !== sessionId || !Array.isArray(params.options)) return undefined;
+  const kind = isRecord(params.toolCall) && typeof params.toolCall.kind === "string"
+    ? params.toolCall.kind
+    : undefined;
+  if (readOnly && (!kind || !["read", "search", "fetch"].includes(kind))) return undefined;
   const allow = params.options.filter((option: unknown) => isRecord(option) && option.kind === "allow_once");
   if (allow.length !== 1) return undefined;
   const id = allow[0].optionId;
-  return typeof id === "string" && id.length > 0 && id.length <= 128 &&
-    params.options.filter((option: unknown) => isRecord(option) && option.optionId === id).length === 1 ? id : undefined;
+  if (typeof id !== "string" || id.length === 0 || id.length > 128 ||
+      params.options.filter((option: unknown) => isRecord(option) && option.optionId === id).length !== 1) {
+    return undefined;
+  }
+  return { optionId: id, kind };
 }
 
 /** A single outstanding JSON-RPC call, one isolated ACP session per Pi turn. */
@@ -52,6 +66,9 @@ function exchange(child: ChildProcessWithoutNullStreams, cwd: string, turn: Turn
     let modelConfigId: string | undefined;
     let selectingEffort = false;
     let permissionPending = false;
+    const readOnly = turn.readOnly !== false;
+    const targetMode: AntigravityAcpMode = turn.mode ?? "plan";
+    const approveAction = turn.approveAction ?? turn.approveRead;
     const effort = turn.thinkingLevel === "off" ? "none" : turn.thinkingLevel === "omit" ? undefined : turn.thinkingLevel;
     let textLength = 0;
     const send = (payload: ObjectMap) => {
@@ -74,7 +91,7 @@ function exchange(child: ChildProcessWithoutNullStreams, cwd: string, turn: Turn
     const abort = () => finish(new AntigravityError("Antigravity request cancelled."));
     const deny = (requestId: number | string) => {
       send({ id: requestId, result: { outcome: { outcome: "cancelled" } } });
-      finish(new AntigravityError("Antigravity permission denied. Pi can only approve read-only connector requests in Agent mode with Allow everything; review other actions in agy."));
+      finish(new AntigravityError("Antigravity action was not approved by Pi's current permission mode. Switch to Agent mode with Allow everything or review the action in agy."));
     };
     const prompt = () => call("session/prompt", { sessionId, prompt: [{ type: "text", text: turn.prompt }] });
     const timer = setTimeout(() => finish(new AntigravityError("Antigravity CLI exceeded its turn deadline.")), 5 * 60_000);
@@ -85,14 +102,16 @@ function exchange(child: ChildProcessWithoutNullStreams, cwd: string, turn: Turn
           if (typeof frame.id !== "number" && typeof frame.id !== "string") throw protocolError();
           if (frame.method === "session/request_permission") {
             const requestId = frame.id;
-            const optionId = sessionId && method === "session/prompt" && oneTimeReadOption(frame.params, sessionId);
-            if (!optionId || permissionPending || !turn.approveRead) return deny(requestId);
+            const allowed = sessionId && method === "session/prompt"
+              ? oneTimeAllowOption(frame.params, sessionId, readOnly)
+              : undefined;
+            if (!allowed || permissionPending || !approveAction) return deny(requestId);
             permissionPending = true;
-            void Promise.resolve().then(turn.approveRead).then(approved => {
+            void Promise.resolve().then(() => approveAction(allowed.kind)).then(approved => {
               if (finished) return;
               permissionPending = false;
               if (!approved || turn.signal?.aborted) return deny(requestId);
-              send({ id: requestId, result: { outcome: { outcome: "selected", optionId } } });
+              send({ id: requestId, result: { outcome: { outcome: "selected", optionId: allowed.optionId } } });
             }, () => { if (!finished) deny(requestId); });
           } else {
             // ACP must not receive Pi filesystem or terminal capabilities.
@@ -103,9 +122,9 @@ function exchange(child: ChildProcessWithoutNullStreams, cwd: string, turn: Turn
         if (frame.method !== "session/update" || !sessionId || !isRecord(frame.params) ||
             frame.params.sessionId !== sessionId || !isRecord(frame.params.update)) return;
         const update = frame.params.update;
-        if (update.sessionUpdate === "current_mode_update" && update.currentModeId !== "plan") {
+        if (readOnly && update.sessionUpdate === "current_mode_update" && update.currentModeId !== "plan") {
           finish(new AntigravityError("Antigravity left plan mode; stopped the request."));
-        } else if ((update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") &&
+        } else if (readOnly && (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") &&
             typeof update.kind === "string" && ["edit", "delete", "move", "execute"].includes(update.kind)) {
           // Notifications are not authorization requests. Stop on a reported
           // unsafe action as well, even if the CLI never asked for permission.
@@ -142,7 +161,7 @@ function exchange(child: ChildProcessWithoutNullStreams, cwd: string, turn: Turn
             }
             if (effort !== undefined) throw unavailableEffort();
           }
-          call("session/set_mode", { sessionId, modeId: "plan" });
+          call("session/set_mode", { sessionId, modeId: targetMode });
           break;
         }
         case "session/set_mode":
@@ -194,13 +213,21 @@ function exchange(child: ChildProcessWithoutNullStreams, cwd: string, turn: Turn
 export async function runAntigravity(turn: Turn): Promise<ObjectMap> {
   turn.signal?.throwIfAborted();
   const file = antigravityExecutable();
-  const cwd = mkdtempSync(resolve(tmpdir(), "pi-agy-"));
-  const cleanup = () => rm(cwd, { force: true, recursive: true, maxRetries: 3 }, (error) => {
-    if (error) console.warn("Failed to clean up Antigravity temporary workspace.");
-  });
+  const tempCwd = turn.cwd ? undefined : mkdtempSync(resolve(tmpdir(), "pi-agy-"));
+  const cwd = turn.cwd ?? tempCwd!;
+  const cleanup = () => {
+    if (!tempCwd) return;
+    rm(tempCwd, { force: true, recursive: true, maxRetries: 3 }, (error) => {
+      if (error) console.warn("Failed to clean up Antigravity temporary workspace.");
+    });
+  };
+  const sandbox = turn.sandbox !== false;
+  const args = ["acp", "--stdio"];
+  if (sandbox) args.push("--sandbox");
+  else if (turn.skipPermissions) args.push("--dangerously-skip-permissions");
   let child: ChildProcessWithoutNullStreams;
   try {
-    child = spawn(file, ["acp", "--stdio", "--sandbox"], {
+    child = spawn(file, args, {
       cwd, env: cliEnvironment(), shell: false, windowsHide: true, stdio: "pipe",
     });
   } catch (error) {

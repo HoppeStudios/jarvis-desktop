@@ -2231,7 +2231,29 @@ export class DesktopAgentRuntime {
     const models = createProviderModels(this.provider, model, model.api === ANTIGRAVITY_API ? {
       antigravity: {
         thinkingLevel: () => this.thinkingLevel,
-        approveRead: async () => {
+        executionPolicy: () => {
+          if (this.remoteWorkspace || this.mode !== "agent") {
+            return {
+              cwd: !this.remoteWorkspace ? (this.workspaceRoot ?? this.projectPath) : undefined,
+              mode: "plan",
+              sandbox: true,
+              skipPermissions: false,
+              readOnly: true,
+            };
+          }
+          const cwd = this.workspaceRoot ?? this.projectPath;
+          if (this.allowEverythingPermission) {
+            return { cwd, mode: "auto", sandbox: false, skipPermissions: true, readOnly: false };
+          }
+          if (this.permissionMode === "auto") {
+            return { cwd, mode: "auto", sandbox: false, skipPermissions: false, readOnly: false };
+          }
+          if (this.permissionMode === "accept-edits") {
+            return { cwd, mode: "accept-edits", sandbox: false, skipPermissions: false, readOnly: false };
+          }
+          return { cwd, mode: "default", sandbox: false, skipPermissions: false, readOnly: false };
+        },
+        approveAction: async () => {
           const turnId = this.turnId;
           if (!turnId || this.runCancelled || this.mode !== "agent" || this.remoteWorkspace || !this.allowEverythingPermission) {
             return false;
@@ -8694,8 +8716,11 @@ Do not invent objections or turn speculative risks into blockers. Stop when the 
     const requestId = randomUUID();
     this.compactionRequestShape = undefined;
     this.compactionShapeLogged = false;
+    const compactionBaseModels = this.model.api === ANTIGRAVITY_API
+      ? createProviderModels(this.provider, this.model)
+      : this.models;
     const models = withCompactionRequestHeaders(
-      this.models,
+      compactionBaseModels,
       this.provider,
       this.sessionId,
       (usage) => this.emit({ type: "usage", usage }, usageTurnId),

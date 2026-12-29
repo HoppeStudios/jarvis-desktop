@@ -5,8 +5,10 @@ import { delimiter, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usageToPi } from "./agent-messages.js";
+import { classifyAgentError } from "./agent-errors.js";
 import { antigravityExecutable, runAntigravity } from "./antigravity-acp.js";
 import { completeOneShot } from "./one-shot-complete.js";
+import { generateSummaryWithUsage } from "./pi-runtime-compaction-summary.js";
 import { buildProviderModel, createProviderModels } from "./provider-binding.js";
 import { DesktopAgentRuntime, type RuntimeProviderConfig } from "./runtime.js";
 import { subagentModelBinding } from "./subagent-model-binding.js";
@@ -21,7 +23,9 @@ const provider: RuntimeProviderConfig = {
 };
 const model = buildProviderModel(provider);
 const user = { role: "user" as const, content: "/hello", timestamp: 1 };
-const open = (signal?: AbortSignal) => createProviderModels(provider, model).streamSimple(model, {
+const open = (signal?: AbortSignal) => createProviderModels(provider, model, {
+  antigravity: { thinkingLevel: () => "off" },
+}).streamSimple(model, {
   messages: [
     { role: "system", content: "private-system", timestamp: 0 }, user,
     { role: "assistant", provider: "other", api: "openai-completions", model: "other", timestamp: 2,
@@ -193,11 +197,18 @@ describe("Antigravity chat over ACP", () => {
       child.reply({ id: 9, method: "session/request_permission", params: { options: [{ kind: "allow_once" }] } });
       child.update("agent_message_chunk", "must not appear");
     });
-    expect(await (await open()).result()).toMatchObject({ stopReason: "error", content: [], errorMessage: expect.stringMatching(/denied/) });
+    const result = await (await open()).result();
+    expect(result).toMatchObject({ stopReason: "error", content: [], errorMessage: expect.stringMatching(/not approved/) });
+    expect(classifyAgentError(new Error(result.errorMessage ?? ""))).toMatchObject({ code: "PROVIDER_ERROR" });
     expect(calls.slice(-3)).toMatchObject([
       { id: 8, error: { code: -32601 } }, { id: 9, result: { outcome: { outcome: "cancelled" } } },
       { method: "session/cancel", params: { sessionId: "s" } },
     ]);
+  });
+
+  it("classifies legacy Antigravity permission denial messages as PROVIDER_ERROR, not PROVIDER_UNAUTHORIZED", () => {
+    expect(classifyAgentError(new Error("Antigravity permission denied. Pi can only approve read-only connector requests in Agent mode with Allow everything; review other actions in agy.")))
+      .toMatchObject({ code: "PROVIDER_ERROR", retriable: false });
   });
 
   it.each(["xhigh", "omit"] as const)("sets the canonical model then applies %s through ACP", async thinkingLevel => {
@@ -220,13 +231,17 @@ describe("Antigravity chat over ACP", () => {
   });
 
   it.each([
-    { permissionMode: "allow-everything", hostMode: "allow-everything", kind: "read", allowed: true, called: true },
-    { permissionMode: "allow-everything", hostMode: "auto", kind: "read", allowed: false, called: true },
-    { permissionMode: "allow-everything", hostMode: undefined, kind: "read", allowed: false, called: true },
-    { permissionMode: "ask", hostMode: "ask", kind: "read", allowed: false, called: false },
-    { permissionMode: "allow-everything", hostMode: "allow-everything", kind: "edit", allowed: false, called: false },
-    { permissionMode: "allow-everything", hostMode: "allow-everything", kind: "execute", allowed: false, called: false },
-  ] as const)("requires permission: $permissionMode / $hostMode / $kind", async ({ permissionMode, hostMode, kind, allowed, called }) => {
+    { mode: "agent", permissionMode: "allow-everything", hostMode: "allow-everything", kind: "read", allowed: true, called: true, expectedArgs: ["acp", "--stdio", "--dangerously-skip-permissions"], expectedMode: "auto" },
+    { mode: "agent", permissionMode: "allow-everything", hostMode: "auto", kind: "read", allowed: false, called: true, expectedArgs: ["acp", "--stdio", "--dangerously-skip-permissions"], expectedMode: "auto" },
+    { mode: "agent", permissionMode: "allow-everything", hostMode: undefined, kind: "read", allowed: false, called: true, expectedArgs: ["acp", "--stdio", "--dangerously-skip-permissions"], expectedMode: "auto" },
+    { mode: "agent", permissionMode: "ask", hostMode: "ask", kind: "read", allowed: false, called: false, expectedArgs: ["acp", "--stdio"], expectedMode: "default" },
+    { mode: "agent", permissionMode: "accept-edits", hostMode: "accept-edits", kind: "edit", allowed: false, called: false, expectedArgs: ["acp", "--stdio"], expectedMode: "accept-edits" },
+    { mode: "agent", permissionMode: "auto", hostMode: "auto", kind: "execute", allowed: false, called: false, expectedArgs: ["acp", "--stdio"], expectedMode: "auto" },
+    { mode: "agent", permissionMode: "allow-everything", hostMode: "allow-everything", kind: "edit", allowed: true, called: true, expectedArgs: ["acp", "--stdio", "--dangerously-skip-permissions"], expectedMode: "auto" },
+    { mode: "agent", permissionMode: "allow-everything", hostMode: "allow-everything", kind: "execute", allowed: true, called: true, expectedArgs: ["acp", "--stdio", "--dangerously-skip-permissions"], expectedMode: "auto" },
+    { mode: "plan", permissionMode: "allow-everything", hostMode: "allow-everything", kind: "edit", allowed: false, called: false, expectedArgs: ["acp", "--stdio", "--sandbox"], expectedMode: "plan" },
+  ] as const)("requires permission: $mode / $permissionMode / $hostMode / $kind", async ({ mode, permissionMode, hostMode, kind, allowed, called, expectedArgs, expectedMode }) => {
+    const projectDir = mkdtempSync(join(tmpdir(), "agy-project-"));
     const calls = server((child, id) => {
       child.stdin.on("data", data => {
         const reply = JSON.parse(String(data));
@@ -242,7 +257,7 @@ describe("Antigravity chat over ACP", () => {
     });
     const evaluate = vi.fn((_params: unknown) => ({ decision: "allow-once", effectivePermissionMode: hostMode }));
     const runtime = new DesktopAgentRuntime({
-      sessionId: "chat", provider, mode: "agent", permissionMode, thinkingLevel: "off",
+      sessionId: "chat", provider, mode, permissionMode, thinkingLevel: "off", projectPath: projectDir,
       commandShell: { id: "bash", label: "Bash", dialect: "posix", available: true, isDefault: true },
       host: { call: async <T>(method: string, params?: unknown): Promise<T> => {
         if (method === "tools.fileBatchCapabilities") return { version: 1, supported: false } as T;
@@ -260,8 +275,18 @@ describe("Antigravity chat over ACP", () => {
       });
       expect(calls.find(call => call.id === 9)?.result).toEqual({ outcome: allowed
         ? { outcome: "selected", optionId: "yes-once" } : { outcome: "cancelled" } });
-      expect(spawn.mock.calls[0][1]).toEqual(["acp", "--stdio", "--sandbox"]);
-    } finally { await runtime.dispose(); }
+      expect(spawn.mock.calls[0][1]).toEqual(expectedArgs);
+      expect(spawn.mock.calls[0][2].cwd).toBe(projectDir);
+      expect(calls.find(call => call.method === "session/set_mode")?.params).toEqual({ sessionId: "s", modeId: expectedMode });
+      const promptText = JSON.stringify(calls.find(call => call.method === "session/prompt")?.params ?? {});
+      if (mode === "agent") expect(promptText).not.toContain("Do not edit files or run commands.");
+      else expect(promptText).toContain("Do not edit files or run commands.");
+    } finally {
+      await runtime.dispose();
+      // The user's project directory must never be deleted by ACP cleanup.
+      expect(realpathSync(projectDir)).toBeTruthy();
+      rmSync(projectDir, { force: true, recursive: true });
+    }
   });
 
   it("cancels a live session and never starts when already aborted", async () => {
@@ -320,10 +345,37 @@ describe("Antigravity chat over ACP", () => {
     expect(spawn).toHaveBeenCalledTimes(1);
   });
 
-  it("refuses credentialed rows and non-chat callers before launching", async () => {
+  it("supports isolated compaction summaries and one-shot completions with systemPrompt", async () => {
+    const calls = server();
+    const models = createProviderModels(provider, model);
+    const summary = await generateSummaryWithUsage(
+      [{ role: "user", content: "earlier task", timestamp: 1 }],
+      models,
+      model,
+      4000,
+      undefined,
+      undefined,
+      "high",
+      undefined,
+      undefined,
+      undefined,
+    );
+    expect(summary.ok).toBe(true);
+    if (summary.ok) expect(summary.value.text).toBe("Aβ");
+    expect(spawn.mock.calls[0][1]).toEqual(["acp", "--stdio", "--sandbox"]);
+    expect(calls.find(c => c.method === "session/set_mode")?.params).toEqual({ sessionId: "s", modeId: "plan" });
+    expect(JSON.stringify(calls.find(c => c.method === "session/prompt")?.params)).toContain("context summarization assistant");
+    expect(calls.map(c => c.method)).not.toContain("session/set_config_option");
+
+    const oneShot = await completeOneShot(provider, { systemPrompt: "Custom system instruction", messages: [user] }, "high");
+    expect(oneShot.text).toBe("Aβ");
+    expect(spawn.mock.calls[1][1]).toEqual(["acp", "--stdio", "--sandbox"]);
+    expect(JSON.stringify(calls.filter(c => c.method === "session/prompt")[1]?.params)).toContain("Custom system instruction");
+  });
+
+  it("refuses credentialed rows and subagents before launching", async () => {
     expect(() => buildProviderModel({ ...provider, authKind: undefined })).toThrow(/no-auth/);
     expect(() => buildProviderModel({ ...provider, vendorKey: undefined })).toThrow(/vendorKey/);
-    await expect(completeOneShot(provider, { messages: [user] }, "off")).rejects.toThrow(/only in chat/);
     expect(() => subagentModelBinding({ provider, sessionId: "s", thinkingLevel: "off" }, { claim: vi.fn() })).toThrow(/subagent/);
     expect(spawn).not.toHaveBeenCalled();
   });

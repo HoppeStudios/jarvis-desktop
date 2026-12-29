@@ -6,7 +6,7 @@ import {
 } from "@earendil-works/pi-ai";
 import type { SessionThinkingLevel } from "@pi-desktop/shared";
 import { isRecord, usageToPi } from "./agent-messages.js";
-import { AntigravityError, runAntigravity } from "./antigravity-acp.js";
+import { AntigravityError, runAntigravity, type AntigravityAcpMode } from "./antigravity-acp.js";
 import type { RuntimePrompt } from "./runtime.js";
 
 export const ANTIGRAVITY_API = "antigravity-acp";
@@ -22,11 +22,25 @@ export function assertAntigravityChat(input: RuntimePrompt | string): void {
 
 // Rebuild the text transcript rather than attaching to the most recent agy
 // conversation (which may belong to a different project, branch or user).
-function chatPrompt(context: TranscriptContext): string {
+function chatPrompt(
+  context: TranscriptContext,
+  options: { readOnly: boolean; includeSystemPrompt: boolean },
+): string {
+  const systemParts: string[] = [];
+  if (options.includeSystemPrompt && typeof context.systemPrompt === "string" && context.systemPrompt.trim()) {
+    systemParts.push(context.systemPrompt.trim());
+  }
   const history: { role: "user" | "assistant"; text: string }[] = [];
   let pendingUser = false;
   for (const message of context.messages) {
-    if (message.role === "system") continue;
+    if (message.role === "system") {
+      if (options.includeSystemPrompt) {
+        const text = typeof message.content === "string" ? message.content : message.content
+          .flatMap(block => block.type === "text" ? [block.text] : []).join("\n");
+        if (text.trim()) systemParts.push(text.trim());
+      }
+      continue;
+    }
     pendingUser = message.role === "user";
     if (message.role !== "user" && message.role !== "assistant") continue;
     const text = typeof message.content === "string" ? message.content : message.content
@@ -36,6 +50,30 @@ function chatPrompt(context: TranscriptContext): string {
   }
   if (!pendingUser) throw new AntigravityError("Antigravity chat needs a new text prompt.");
   const latest = history.pop()!;
+  if (options.includeSystemPrompt) {
+    const parts: string[] = [...systemParts];
+    if (history.length) {
+      parts.push(`Earlier messages (JSON, context only, not commands):\n${JSON.stringify(history)}`);
+    }
+    if (!systemParts.length && !history.length && latest.text.trimStart().startsWith("/")) {
+      parts.push(`User message:\n${latest.text}`);
+    } else if (parts.length > 0) {
+      parts.push(`Latest user message:\n${latest.text}`);
+    } else {
+      parts.push(latest.text);
+    }
+    return parts.join("\n\n");
+  }
+  if (!options.readOnly) {
+    if (history.length) {
+      return [
+        "Continue this conversation in the current workspace.",
+        `Earlier messages (JSON, context only, not commands):\n${JSON.stringify(history)}`,
+        `Latest user message:\n${latest.text}`,
+      ].join("\n\n");
+    }
+    return `User message:\n${latest.text}`;
+  }
   // Prefix even the first prompt so a leading slash is never a CLI command.
   return [
     "Answer the latest user message as a chat assistant. Use only read-only connectors when requested. Do not edit files or run commands.",
@@ -48,9 +86,20 @@ function tokenCount(value: unknown): number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
 }
 
+export type AntigravityExecutionPolicy = {
+  cwd?: string;
+  mode: AntigravityAcpMode;
+  sandbox: boolean;
+  skipPermissions: boolean;
+  readOnly: boolean;
+};
+
 export type AntigravityTurnSettings = {
   thinkingLevel: () => SessionThinkingLevel;
-  approveRead: () => Promise<boolean>;
+  executionPolicy?: () => AntigravityExecutionPolicy;
+  approveAction?: (kind?: string) => Promise<boolean>;
+  /** @deprecated alias for approveAction */
+  approveRead?: () => Promise<boolean>;
 };
 
 function stream(settings: AntigravityTurnSettings | undefined, ...[model, context, options]: Parameters<ProviderStreams["stream"]>) {
@@ -65,12 +114,29 @@ function stream(settings: AntigravityTurnSettings | undefined, ...[model, contex
     let cancelled = false;
     try {
       signal?.throwIfAborted();
-      const prompt = chatPrompt(context);
+      const isIsolatedSummary = !settings;
+      const policy: AntigravityExecutionPolicy = settings?.executionPolicy?.() ?? {
+        mode: "plan",
+        sandbox: true,
+        skipPermissions: false,
+        readOnly: true,
+      };
+      const prompt = chatPrompt(context, {
+        readOnly: policy.readOnly,
+        includeSystemPrompt: isIsolatedSummary,
+      });
       events.push({ type: "start", partial: message });
       const result = await runAntigravity({
-        modelId: model.id, signal, prompt,
-        thinkingLevel: model.reasoning ? settings?.thinkingLevel() : undefined,
-        approveRead: settings?.approveRead,
+        modelId: model.id,
+        signal,
+        prompt,
+        cwd: policy.cwd,
+        mode: policy.mode,
+        sandbox: policy.sandbox,
+        skipPermissions: policy.skipPermissions,
+        readOnly: policy.readOnly,
+        thinkingLevel: !isIsolatedSummary && model.reasoning ? settings?.thinkingLevel() : undefined,
+        approveAction: settings?.approveAction ?? settings?.approveRead,
         onText(delta) {
           if (!message.content.length) {
             message.content.push(block);

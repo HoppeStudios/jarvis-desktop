@@ -13,7 +13,6 @@ import type {
   Usage,
 } from "@earendil-works/pi-ai";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import { ANTIGRAVITY_API } from "./antigravity.js";
 import { boundedFileLedger, extractFileLedger, GENERATED_SUMMARY_TOKENS } from "./compaction-file-context.js";
 import { estimatePromptTextTokens } from "./compaction-summary-input.js";
 import { addSummaryUsage } from "./compaction-summary-input.js";
@@ -229,10 +228,6 @@ async function requestSummary(
   },
   models: Models,
 ): Promise<Result<{ text: string; usage: Usage }>> {
-  // Summarization flattens private tool results and reasoning into user text.
-  if (model.api === ANTIGRAVITY_API) {
-    return { ok: false, error: new CompactionError("summarization_failed", "Select a non-agent model for compaction.") };
-  }
   const hardCap = model.maxTokens > 0 ? model.maxTokens : Number.POSITIVE_INFINITY;
   const maxTokens = Math.min(
     options.outputBudget ?? GENERATED_SUMMARY_TOKENS,
